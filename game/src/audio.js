@@ -148,6 +148,10 @@ export function createAudioEngine() {
       playNoiseBurst(0.045, 950 + ringIdx * 320, 0.25);
       playTone(base, base * 0.52, 0.065, 'triangle', 0.24);
     },
+    playSteamHiss() {
+      playNoiseBurst(0.55, 1950, 0.24);
+      playTone(340, 140, 0.2, 'triangle', 0.16);
+    },
     playHatchBreach() {
       playNoiseBurst(0.45, 620, 0.34);
       playTone(180, 88, 0.38, 'sawtooth', 0.24);

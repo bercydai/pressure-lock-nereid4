@@ -40,9 +40,16 @@ export function createInitialState() {
     grateOpened: false,
     keyTaken: false,
     lock1Open: false,
+    lockerDoorAngle: 0,
     uvTorchTaken: false,
     fuseTaken: false,
     cardTaken: false,
+
+    // Environmental physical valve & steam feedback
+    valveAngle: 0,
+    valveTargetAngle: 0,
+    steamVented: false,
+    steamParticles: [],
 
     // Stage 1 -> Lock 2 (UV Plain-Sight Phosphor Clue + Ballast Keypad)
     uvCodeDiscovered: false,

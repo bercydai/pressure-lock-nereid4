@@ -14,6 +14,17 @@ import {
 export function getRoomHotspots(state) {
   return [
     {
+      id: 'steam_valve',
+      label: state.steamVented
+        ? 'Steam Relief Valve (Vented)'
+        : 'Brass Steam Relief Valve',
+      kind: 'circle',
+      cx: 41,
+      cy: 274,
+      r: 26,
+      panelSide: 'right',
+    },
+    {
       id: 'trench_chart',
       label: 'Trench Depth Chart (Clue)',
       kind: 'rect',
@@ -91,7 +102,7 @@ export function getRoomHotspots(state) {
       cx: 640,
       cy: 468,
       r: 146,
-      panelSide: 'right',
+      panelSide: 'left',
     },
     {
       id: 'sonar_console',
@@ -173,6 +184,28 @@ export function interactWithHotspot(state, hotspotId, audio, hintMonitor) {
   let inventoryChanged = false;
 
   switch (hotspotId) {
+    case 'steam_valve': {
+      state.valveTargetAngle += Math.PI * 1.25;
+      state.steamVented = true;
+      state.moves += 1;
+      for (let i = 0; i < 18; i++) {
+        state.steamParticles.push({
+          x: 48,
+          y: 274 + (Math.random() - 0.5) * 14,
+          vx: 45 + Math.random() * 85,
+          vy: -25 + (Math.random() - 0.5) * 40,
+          r: 6 + Math.random() * 10,
+          age: 0,
+          maxAge: 0.9 + Math.random() * 0.55,
+        });
+      }
+      audio.playSteamHiss();
+      triggerPulse(state, 41, 274, '#f3b24c');
+      state.actionText =
+        'Cranked the steam relief valve — condensation hissed off the hull pressure gauges.';
+      break;
+    }
+
     case 'deck_grate': {
       state.moves += 1;
       if (!state.grateOpened) {
@@ -302,7 +335,7 @@ export function interactWithHotspot(state, hotspotId, audio, hintMonitor) {
 
     case 'escape_hatch': {
       state.activePanel = state.activePanel === 'dial' ? null : 'dial';
-      state.panelSide = 'right';
+      state.panelSide = 'left';
       panelChanged = true;
       audio.playDialRatchet(0);
       state.actionText =

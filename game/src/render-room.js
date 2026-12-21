@@ -1,6 +1,7 @@
-// Layered HTML5 Canvas2D renderer for Pressure Lock: Nereid-4.
-// Paints the single-room abyssal bathysphere cabin: bioluminescent trench porthole, riveted steel hull,
-// amber vs. abyssal-teal lighting, conduits connecting all 3 locks, live gauges, sonar, UV beam, and escape breach.
+// Layered HTML5 Canvas2D atmospheric renderer for Pressure Lock: Nereid-4 (v2).
+// Paints a 3D cylindrical abyssal bathysphere interior with curved hull ribs, brushed-steel patina,
+// swaying caged amber tungsten lamp, crimson emergency beacon, bioluminescent deep-sea porthole,
+// 3D hinged specimen locker, interactive steam valve, conduits, sonar CRT, wall keypad, and 3-ring hatch.
 
 import { CHART_STATIONS, UV_PHOSPHOR_SEQUENCE } from './puzzles.js';
 import { isUvBeamActive } from './state.js';
@@ -8,13 +9,21 @@ import { isUvBeamActive } from './state.js';
 const W = 1280;
 const H = 640;
 
-// Deterministic marine snow & bubble field
-const MARINE_PARTICLES = Array.from({ length: 42 }, (_, i) => ({
-  x: ((i * 97 + 23) % 280) - 140,
-  y: ((i * 53 + 11) % 280) - 140,
-  r: 0.9 + (i % 4) * 0.65,
-  speed: 6 + (i % 5) * 4.5,
-  phase: i * 0.73,
+const MARINE_SNOW = Array.from({ length: 48 }, (_, i) => ({
+  x: ((i * 97 + 19) % 270) - 135,
+  y: ((i * 53 + 11) % 270) - 135,
+  r: 0.8 + (i % 4) * 0.62,
+  speed: 5 + (i % 5) * 4.2,
+  phase: i * 0.71,
+}));
+
+const CABIN_DUST = Array.from({ length: 28 }, (_, i) => ({
+  x: 160 + ((i * 137) % 960),
+  y: 70 + ((i * 89) % 470),
+  r: 0.9 + (i % 3) * 0.55,
+  vx: ((i % 2 === 0 ? 1 : -1) * (2.5 + (i % 4) * 1.4)),
+  vy: -1.5 - (i % 3) * 1.1,
+  phase: i * 1.13,
 }));
 
 function drawRoundedRect(ctx, x, y, w, h, r) {
@@ -29,14 +38,15 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
 
 function drawRivet(ctx, x, y, radius = 3.2) {
   ctx.save();
-  ctx.fillStyle = '#0c131a';
+  ctx.fillStyle = 'rgba(4, 8, 12, 0.85)';
   ctx.beginPath();
-  ctx.arc(x + 1, y + 1.2, radius, 0, Math.PI * 2);
+  ctx.arc(x + 1, y + 1.3, radius, 0, Math.PI * 2);
   ctx.fill();
-  const g = ctx.createRadialGradient(x - 1, y - 1, 0.4, x, y, radius);
-  g.addColorStop(0, '#72899e');
-  g.addColorStop(0.65, '#3b4e60');
-  g.addColorStop(1, '#1c2733');
+
+  const g = ctx.createRadialGradient(x - radius * 0.35, y - radius * 0.35, 0.3, x, y, radius);
+  g.addColorStop(0, '#96aebf');
+  g.addColorStop(0.55, '#475c70');
+  g.addColorStop(1, '#18232e');
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
@@ -44,194 +54,381 @@ function drawRivet(ctx, x, y, radius = 3.2) {
   ctx.restore();
 }
 
-function drawHullArchitecture(ctx, state) {
+function drawHullArchitecture(ctx, state, textures) {
   const t = state.ambientTime;
 
-  // Cylindrical iron bulkhead backdrop
-  const bg = ctx.createRadialGradient(640, 260, 120, 640, 320, 760);
-  bg.addColorStop(0, '#213140');
-  bg.addColorStop(0.55, '#14202c');
-  bg.addColorStop(1, '#091018');
+  // Deep cylindrical pressurized hull backdrop (uneasy abyssal slate -> warm center falloff)
+  const bg = ctx.createRadialGradient(640, 210, 80, 640, 320, 780);
+  bg.addColorStop(0, '#273847');
+  bg.addColorStop(0.42, '#182532');
+  bg.addColorStop(0.78, '#0e1721');
+  bg.addColorStop(1, '#060c12');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle curved hull ribs & vertical panel seams
-  ctx.strokeStyle = 'rgba(8, 13, 19, 0.75)';
-  ctx.lineWidth = 3;
-  for (const x of [342, 916]) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.quadraticCurveTo(x + (x < 640 ? -18 : 18), H * 0.5, x, H);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(130, 165, 195, 0.14)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(x + 2, 0);
-    ctx.quadraticCurveTo(x + (x < 640 ? -16 : 20), H * 0.5, x + 2, H);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(8, 13, 19, 0.75)';
-    ctx.lineWidth = 3;
+  // Subtle brushed steel grain overlay across hull
+  if (textures?.steelPattern) {
+    ctx.save();
+    ctx.fillStyle = textures.steelPattern;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
   }
 
-  // Overhead curved pressure arch
+  // Perspective curved side hull wall ribs (gives genuine 3D submarine tube depth!)
+  const ribs = [
+    { x: 326, curve: -26, width: 14 },
+    { x: 954, curve: 26, width: 14 },
+    { x: 18, curve: -12, width: 20 },
+    { x: 1262, curve: 12, width: 20 },
+  ];
+  for (const rib of ribs) {
+    ctx.save();
+    // Cast bay shadow beside rib
+    ctx.strokeStyle = 'rgba(3, 7, 11, 0.72)';
+    ctx.lineWidth = rib.width + 12;
+    ctx.beginPath();
+    ctx.moveTo(rib.x, 0);
+    ctx.quadraticCurveTo(rib.x + rib.curve, H * 0.5, rib.x, H);
+    ctx.stroke();
+
+    // Rib steel spine
+    const ribGrad = ctx.createLinearGradient(rib.x - 10, 0, rib.x + 10, 0);
+    ribGrad.addColorStop(0, '#121c26');
+    ribGrad.addColorStop(0.45, '#3b5064');
+    ribGrad.addColorStop(1, '#101820');
+    ctx.strokeStyle = ribGrad;
+    ctx.lineWidth = rib.width;
+    ctx.beginPath();
+    ctx.moveTo(rib.x, 0);
+    ctx.quadraticCurveTo(rib.x + rib.curve, H * 0.5, rib.x, H);
+    ctx.stroke();
+
+    // Specular edge highlight
+    ctx.strokeStyle = 'rgba(170, 204, 228, 0.2)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(rib.x + (rib.x < 640 ? 5 : -5), 0);
+    ctx.quadraticCurveTo(rib.x + rib.curve + (rib.x < 640 ? 5 : -5), H * 0.5, rib.x + (rib.x < 640 ? 5 : -5), H);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Overhead curved pressure bulkhead arch & bolted flange ribs
   ctx.save();
-  ctx.strokeStyle = '#0d151e';
-  ctx.lineWidth = 24;
+  ctx.strokeStyle = 'rgba(3, 6, 10, 0.85)';
+  ctx.lineWidth = 34;
   ctx.beginPath();
-  ctx.moveTo(-20, 56);
-  ctx.quadraticCurveTo(640, -24, 1300, 56);
+  ctx.moveTo(-20, 68);
+  ctx.quadraticCurveTo(640, -18, 1300, 68);
   ctx.stroke();
 
-  ctx.strokeStyle = '#2d4053';
-  ctx.lineWidth = 16;
+  const archGrad = ctx.createLinearGradient(0, 0, 0, 74);
+  archGrad.addColorStop(0, '#131d27');
+  archGrad.addColorStop(0.5, '#364a5d');
+  archGrad.addColorStop(1, '#1b2835');
+  ctx.strokeStyle = archGrad;
+  ctx.lineWidth = 22;
   ctx.beginPath();
-  ctx.moveTo(-20, 54);
-  ctx.quadraticCurveTo(640, -26, 1300, 54);
+  ctx.moveTo(-20, 62);
+  ctx.quadraticCurveTo(640, -22, 1300, 62);
+  ctx.stroke();
+
+  // Secondary draped armored ceiling cables (left & right arcs)
+  ctx.strokeStyle = '#0a1017';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(140, 34);
+  ctx.quadraticCurveTo(310, 72, 465, 22);
+  ctx.moveTo(815, 22);
+  ctx.quadraticCurveTo(965, 72, 1135, 34);
+  ctx.stroke();
+  ctx.strokeStyle = '#3f4e5c';
+  ctx.lineWidth = 1.4;
   ctx.stroke();
   ctx.restore();
 
-  // Rivets along bulkhead arches and vertical seams
-  for (let i = 0; i < 16; i++) {
-    const rx = 44 + i * 79;
-    const ry = 22 + Math.pow((rx - 640) / 640, 2) * 28;
-    drawRivet(ctx, rx, ry, 3.2);
+  // Rivet lines along overhead arch & vertical ribs
+  for (let i = 0; i < 18; i++) {
+    const rx = 38 + i * 71;
+    const ry = 24 + Math.pow((rx - 640) / 640, 2) * 34;
+    drawRivet(ctx, rx, ry, 3.3);
   }
-  for (let y = 84; y < 560; y += 54) {
-    drawRivet(ctx, 22, y, 3);
-    drawRivet(ctx, 332, y, 2.8);
-    drawRivet(ctx, 926, y, 2.8);
-    drawRivet(ctx, 1258, y, 3);
+  for (let y = 78; y < 550; y += 48) {
+    drawRivet(ctx, 18, y, 3.1);
+    drawRivet(ctx, 326 - Math.sin((y / H) * Math.PI) * 13, y, 2.7);
+    drawRivet(ctx, 954 + Math.sin((y / H) * Math.PI) * 13, y, 2.7);
+    drawRivet(ctx, 1262, y, 3.1);
   }
 
-  // Steel catwalk deck floor (bottom strip)
-  const deckY = 556;
+  // Subtle horizontal hull plate weld seams
+  ctx.strokeStyle = 'rgba(6, 11, 16, 0.55)';
+  ctx.lineWidth = 1.5;
+  for (const sy of [212, 340, 468]) {
+    ctx.beginPath();
+    ctx.moveTo(0, sy);
+    ctx.lineTo(W, sy);
+    ctx.stroke();
+  }
+
+  // Perspective Steel Catwalk Deck Floor with damp specular reflection
+  const deckY = 554;
   const floorGrad = ctx.createLinearGradient(0, deckY, 0, H);
-  floorGrad.addColorStop(0, '#1f2c38');
-  floorGrad.addColorStop(0.25, '#131d27');
-  floorGrad.addColorStop(1, '#090f15');
+  floorGrad.addColorStop(0, '#273746');
+  floorGrad.addColorStop(0.18, '#16222d');
+  floorGrad.addColorStop(1, '#080e14');
   ctx.fillStyle = floorGrad;
   ctx.fillRect(0, deckY, W, H - deckY);
 
-  // Perspective deck tread lines
-  ctx.strokeStyle = 'rgba(130, 165, 190, 0.12)';
-  ctx.lineWidth = 1;
-  for (let i = -8; i <= 8; i++) {
+  // Subtle floor puddle sheen reflecting porthole teal / amber sconce
+  const sheen = ctx.createRadialGradient(640, 588, 12, 640, 594, 340);
+  sheen.addColorStop(0, state.escaped ? 'rgba(64, 240, 220, 0.28)' : 'rgba(60, 175, 195, 0.14)');
+  sheen.addColorStop(0.55, 'rgba(235, 152, 54, 0.08)');
+  sheen.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(0, deckY, W, H - deckY);
+
+  // Perspective diamond-tread catwalk floor ribs
+  ctx.strokeStyle = 'rgba(148, 182, 208, 0.14)';
+  ctx.lineWidth = 1.2;
+  for (let i = -9; i <= 9; i++) {
     ctx.beginPath();
-    ctx.moveTo(640 + i * 76, deckY);
-    ctx.lineTo(640 + i * 110, H);
+    ctx.moveTo(640 + i * 70, deckY);
+    ctx.lineTo(640 + i * 116, H);
     ctx.stroke();
   }
-  ctx.strokeStyle = '#3c5166';
-  ctx.lineWidth = 2;
+  for (const fy of [574, 598, 622]) {
+    ctx.strokeStyle = 'rgba(8, 14, 20, 0.5)';
+    ctx.beginPath();
+    ctx.moveTo(0, fy);
+    ctx.lineTo(W, fy);
+    ctx.stroke();
+  }
+  // Raised deck lip trim
+  ctx.strokeStyle = '#4c647a';
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
   ctx.moveTo(0, deckY);
   ctx.lineTo(W, deckY);
   ctx.stroke();
 
-  // Vertical brass/copper steam pipe on far left
+  // Animated cold abyssal caustic spill around Bow Porthole onto iron hull
+  const causticAlpha = 0.08 + 0.03 * Math.sin(t * 2.2);
+  const portholeSpill = ctx.createRadialGradient(640, 174, 118, 640, 174, 265);
+  portholeSpill.addColorStop(0, `rgba(62, 214, 224, ${(causticAlpha * 1.9).toFixed(3)})`);
+  portholeSpill.addColorStop(0.55, `rgba(28, 128, 158, ${causticAlpha.toFixed(3)})`);
+  portholeSpill.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = portholeSpill;
+  ctx.fillRect(360, 0, 560, 440);
+}
+
+function drawCeilingLampAndBeacon(ctx, state) {
+  const t = state.ambientTime;
+  const swayAngle = Math.sin(t * 1.25) * 0.035;
+
+  // 1. Center-top swaying caged amber tungsten bulkhead lamp (cleanly above porthole bezel)
+  ctx.save();
+  ctx.translate(640, 2);
+  ctx.rotate(swayAngle);
+
+  // Volumetric warm amber light cone washing over center cabin
+  const coneGrad = ctx.createRadialGradient(0, 18, 8, 0, 210, 460);
+  coneGrad.addColorStop(0, state.escaped ? 'rgba(130, 252, 232, 0.34)' : 'rgba(255, 186, 86, 0.30)');
+  coneGrad.addColorStop(0.35, state.escaped ? 'rgba(55, 215, 200, 0.12)' : 'rgba(240, 146, 48, 0.10)');
+  coneGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = coneGrad;
+  ctx.beginPath();
+  ctx.moveTo(-24, 14);
+  ctx.lineTo(24, 14);
+  ctx.lineTo(390, 560);
+  ctx.lineTo(-390, 560);
+  ctx.closePath();
+  ctx.fill();
+
+  // Compact brass mounting stem & flared steel shade
+  ctx.fillStyle = '#5e4520';
+  ctx.fillRect(-10, 0, 20, 6);
+  ctx.fillStyle = '#8b6830';
+  ctx.beginPath();
+  ctx.moveTo(-22, 6);
+  ctx.lineTo(22, 6);
+  ctx.lineTo(30, 15);
+  ctx.lineTo(-30, 15);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#d6ac60';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // Glowing glass bulb & protective brass cage (clears porthole top at y=31)
+  ctx.fillStyle = state.escaped ? '#ccfff7' : '#ffebb3';
+  ctx.shadowColor = state.escaped ? '#33e3c6' : '#ff9d2e';
+  ctx.shadowBlur = 18;
+  ctx.beginPath();
+  ctx.arc(0, 17, 8.5, 0, Math.PI);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = '#3b2b14';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(0, 17, 10, 0, Math.PI);
+  ctx.moveTo(-4, 15);
+  ctx.lineTo(-4, 26);
+  ctx.moveTo(4, 15);
+  ctx.lineTo(4, 26);
+  ctx.stroke();
+  ctx.restore();
+
+  // 2. Anxious Crimson Emergency Strobe Beacon (upper-left hull rib — shifts calm teal when all locks clear!)
+  const bx = 368;
+  const by = 48;
+  const allSafe = state.lock1Open && state.lock2Open;
+  const pulse = allSafe ? 0.55 : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 3.4));
+  ctx.save();
+  const halo = ctx.createRadialGradient(bx, by, 4, bx, by, 108);
+  halo.addColorStop(
+    0,
+    allSafe
+      ? `rgba(51, 227, 198, ${(0.36 * pulse).toFixed(3)})`
+      : `rgba(235, 68, 48, ${(0.42 * pulse).toFixed(3)})`
+  );
+  halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(bx, by, 108, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Cast iron base & glass beacon dome
+  ctx.fillStyle = '#253240';
+  drawRoundedRect(ctx, bx - 14, by - 14, 28, 12, 3);
+  ctx.fill();
+  ctx.fillStyle = allSafe ? '#33e3c6' : '#f25742';
+  ctx.shadowColor = ctx.fillStyle;
+  ctx.shadowBlur = 14 * pulse;
+  ctx.beginPath();
+  ctx.arc(bx, by, 9, 0, Math.PI);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawSteamPipeAndValve(ctx, state) {
+  // Heavy copper-brass vertical steam riser pipe on far left
   const pipeGrad = ctx.createLinearGradient(28, 0, 52, 0);
-  pipeGrad.addColorStop(0, '#46331a');
-  pipeGrad.addColorStop(0.45, '#b68944');
-  pipeGrad.addColorStop(0.75, '#7c5a29');
-  pipeGrad.addColorStop(1, '#312210');
+  pipeGrad.addColorStop(0, '#362612');
+  pipeGrad.addColorStop(0.35, '#c2934b');
+  pipeGrad.addColorStop(0.62, '#8b652e');
+  pipeGrad.addColorStop(1, '#261a0c');
   ctx.fillStyle = pipeGrad;
-  ctx.fillRect(30, 42, 18, 520);
-  for (const fy of [140, 290, 445]) {
+  ctx.fillRect(30, 38, 19, 524);
+
+  // Pipe flange collars with bolts
+  for (const fy of [136, 214, 344, 466]) {
     ctx.fillStyle = '#8b6630';
-    ctx.fillRect(25, fy, 28, 12);
-    ctx.strokeStyle = '#24180a';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(25, fy, 28, 12);
+    drawRoundedRect(ctx, 24, fy, 31, 12, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#261a0b';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
   }
 
-  // Subtle amber emergency overhead sconce glow (swaying gently)
-  const sway = Math.sin(t * 1.15) * 10;
-  const lampCone = ctx.createRadialGradient(640 + sway, 24, 10, 640 + sway * 1.6, 280, 480);
-  lampCone.addColorStop(0, state.escaped ? 'rgba(92, 245, 222, 0.22)' : 'rgba(248, 160, 64, 0.20)');
-  lampCone.addColorStop(0.45, state.escaped ? 'rgba(42, 190, 178, 0.08)' : 'rgba(220, 124, 40, 0.07)');
-  lampCone.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = lampCone;
-  ctx.fillRect(0, 0, W, H);
+  // Interactive Cast-Iron Red Steam Relief Handwheel at (41, 274)
+  const vx = 41;
+  const vy = 274;
+  ctx.save();
+  ctx.translate(vx, vy);
+  ctx.rotate(state.valveAngle);
+
+  // Cast shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+  ctx.beginPath();
+  ctx.arc(2, 3, 21, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4 Valve spokes
+  ctx.strokeStyle = '#9c2f24';
+  ctx.lineWidth = 4.2;
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a) * 18, Math.sin(a) * 18);
+    ctx.stroke();
+  }
+  // Outer red wheel rim with specular gleam
+  ctx.strokeStyle = '#c84232';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 19, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(255, 196, 175, 0.45)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 19, -Math.PI * 0.85, -Math.PI * 0.25);
+  ctx.stroke();
+
+  // Center brass nut
+  ctx.fillStyle = '#d8b062';
+  ctx.beginPath();
+  ctx.arc(0, 0, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#3b2810';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawCopperConduits(ctx, state) {
-  // Visible conduits linking Lock I (Locker), Lock II (Keypad), and Sonar directly into Lock III (Escape Hatch)
-  function pipePath(points, lit, color) {
+  function drawPipe(points, lit, color) {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    // Outer dark shadow
-    ctx.strokeStyle = '#090f15';
-    ctx.lineWidth = 13;
+    // Wall drop shadow
+    ctx.strokeStyle = 'rgba(3, 7, 11, 0.82)';
+    ctx.lineWidth = 15;
+    ctx.beginPath();
+    points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y + 3) : ctx.lineTo(x, y + 3)));
+    ctx.stroke();
+
+    // Copper outer casing
+    ctx.strokeStyle = lit ? '#2b6a68' : '#654621';
+    ctx.lineWidth = 9;
     ctx.beginPath();
     points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
     ctx.stroke();
 
-    // Copper body
-    ctx.strokeStyle = lit ? '#408580' : '#6c4d26';
-    ctx.lineWidth = 8;
-    ctx.stroke();
-
-    // Highlight & status flow
-    ctx.strokeStyle = lit ? color : '#aa7c3e';
-    ctx.lineWidth = lit ? 3.2 : 2;
+    // Inner specular / illuminated fluid sight-line
+    ctx.strokeStyle = lit ? color : '#be8e48';
+    ctx.lineWidth = lit ? 3.2 : 2.1;
     if (lit) {
       ctx.shadowColor = color;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 12;
     }
     ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Brass mounting clamps at joints
+    for (let i = 1; i < points.length - 1; i++) {
+      const [jx, jy] = points[i];
+      ctx.fillStyle = '#8b6630';
+      ctx.beginPath();
+      ctx.arc(jx, jy, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#1e1408';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
   // Conduit 1: Specimen Locker (Lock I) -> Escape Hatch Left Dog
-  pipePath(
-    [
-      [296, 424],
-      [392, 424],
-      [444, 444],
-      [505, 444],
-    ],
-    state.lock1Open,
-    '#33e3c6'
-  );
-
+  drawPipe([[296, 424], [386, 424], [442, 444], [502, 444]], state.lock1Open, '#33e3c6');
   // Conduit 2: Ballast Keypad (Lock II) -> Escape Hatch Right Dog
-  pipePath(
-    [
-      [968, 344],
-      [884, 344],
-      [836, 444],
-      [775, 444],
-    ],
-    state.lock2Open,
-    '#33e3c6'
-  );
-
+  drawPipe([[968, 344], [888, 344], [836, 444], [778, 444]], state.lock2Open, '#33e3c6');
   // Conduit 3: Sonar Console -> Escape Hatch Upper Relay
-  pipePath(
-    [
-      [946, 178],
-      [874, 178],
-      [828, 355],
-      [756, 392],
-    ],
-    state.fuseInstalled,
-    '#4de7c9'
-  );
-
-  // Conduit 4: Ballast Keypad -> Left Hull Ballast Gauge (visually ties Lock II to Gauge II!)
-  pipePath(
-    [
-      [300, 294],
-      [352, 294],
-      [398, 326],
-      [882, 326],
-      [966, 304],
-    ],
-    state.lock2Open,
-    '#33e3c6'
-  );
+  drawPipe([[946, 178], [876, 178], [826, 354], [756, 392]], state.fuseInstalled, '#4de7c9');
+  // Conduit 4: Ballast Keypad -> Left Hull Ballast Gauge
+  drawPipe([[300, 294], [352, 294], [398, 326], [882, 326], [966, 304]], state.lock2Open, '#33e3c6');
 }
 
 function drawBowPorthole(ctx, state) {
@@ -239,103 +436,157 @@ function drawBowPorthole(ctx, state) {
   const cy = 174;
   const r = 122;
   const t = state.ambientTime;
+  const pxOff = ((state.pointer.x - 640) / 640) * -4.5;
+  const pyOff = ((state.pointer.y - 320) / 320) * -3.5;
 
   ctx.save();
-  // Deep recessed shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+  // Deep circular shadow cast onto iron bulkhead
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
   ctx.beginPath();
-  ctx.arc(cx, cy + 6, r + 24, 0, Math.PI * 2);
+  ctx.arc(cx, cy + 8, r + 24, 0, Math.PI * 2);
   ctx.fill();
 
-  // Heavy outer brass bezel
+  // Heavy machined antique brass flange bezel
   const bezelGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-  bezelGrad.addColorStop(0, '#c89e54');
-  bezelGrad.addColorStop(0.35, '#7e5d2a');
-  bezelGrad.addColorStop(0.7, '#4c381b');
-  bezelGrad.addColorStop(1, '#a77e3d');
+  bezelGrad.addColorStop(0, '#dcb264');
+  bezelGrad.addColorStop(0.28, '#87632c');
+  bezelGrad.addColorStop(0.65, '#473316');
+  bezelGrad.addColorStop(1, '#ba8e45');
   ctx.fillStyle = bezelGrad;
   ctx.beginPath();
-  ctx.arc(cx, cy, r + 20, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r + 21, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = '#241809';
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
-  // Inner dark iron flange
-  ctx.fillStyle = '#182430';
+  // Inner dark recessed steel gasket
+  ctx.fillStyle = '#131e28';
   ctx.beginPath();
-  ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r + 7, 0, Math.PI * 2);
   ctx.fill();
 
-  // Clip interior deep ocean viewport
+  // Clip deep-ocean Mariana trench viewport
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.clip();
 
-  // Abyssal trench depth gradient
-  const seaGrad = ctx.createRadialGradient(cx, cy - 30, 12, cx, cy, r + 10);
-  seaGrad.addColorStop(0, state.escaped ? '#228799' : '#0f495e');
-  seaGrad.addColorStop(0.55, state.escaped ? '#125368' : '#072738');
-  seaGrad.addColorStop(1, '#020c14');
+  // Abyssal depth water gradient
+  const seaGrad = ctx.createRadialGradient(cx + pxOff, cy - 34 + pyOff, 14, cx, cy, r + 14);
+  seaGrad.addColorStop(0, state.escaped ? '#28a2b4' : '#12566e');
+  seaGrad.addColorStop(0.5, state.escaped ? '#126378' : '#082c3f');
+  seaGrad.addColorStop(1, '#020b12');
   ctx.fillStyle = seaGrad;
   ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
 
-  // Volumetric exterior floodlight shafts
-  const beamShift = Math.sin(t * 0.45) * 14;
-  const beam = ctx.createLinearGradient(cx - 50, cy - r, cx + 30 + beamShift, cy + r);
-  beam.addColorStop(0, 'rgba(92, 232, 240, 0.22)');
-  beam.addColorStop(0.6, 'rgba(42, 165, 195, 0.08)');
-  beam.addColorStop(1, 'rgba(4, 24, 36, 0)');
-  ctx.fillStyle = beam;
+  // Twin exterior submarine floodlight beams slicing through murky depths
+  const sway = Math.sin(t * 0.45) * 12;
+  const beam1 = ctx.createLinearGradient(cx - 56, cy - r, cx + 22 + sway, cy + r);
+  beam1.addColorStop(0, 'rgba(116, 242, 248, 0.24)');
+  beam1.addColorStop(0.55, 'rgba(42, 165, 195, 0.08)');
+  beam1.addColorStop(1, 'rgba(3, 18, 28, 0)');
+  ctx.fillStyle = beam1;
   ctx.beginPath();
-  ctx.moveTo(cx - 55, cy - r);
-  ctx.lineTo(cx + 15, cy - r);
-  ctx.lineTo(cx + 95 + beamShift, cy + r);
-  ctx.lineTo(cx - 85 + beamShift, cy + r);
+  ctx.moveTo(cx - 64, cy - r);
+  ctx.lineTo(cx - 4, cy - r);
+  ctx.lineTo(cx + 92 + sway, cy + r);
+  ctx.lineTo(cx - 72 + sway, cy + r);
   ctx.closePath();
   ctx.fill();
 
-  // Distant craggy abyssal ridge & hydrothermal silhouette
-  ctx.fillStyle = '#04141f';
+  // Far trench canyon wall silhouette (depth layer 1)
+  ctx.fillStyle = 'rgba(4, 24, 36, 0.72)';
   ctx.beginPath();
   ctx.moveTo(cx - r, cy + r);
-  ctx.lineTo(cx - r, cy + 52);
-  ctx.lineTo(cx - 72, cy + 28);
-  ctx.lineTo(cx - 32, cy + 56);
-  ctx.lineTo(cx + 26, cy + 36);
-  ctx.lineTo(cx + 68, cy + 12);
-  ctx.lineTo(cx + 96, cy + 44);
-  ctx.lineTo(cx + r, cy + 30);
+  ctx.lineTo(cx - r, cy + 16);
+  ctx.lineTo(cx - 84 + pxOff * 0.6, cy - 10);
+  ctx.lineTo(cx - 34 + pxOff * 0.6, cy + 22);
+  ctx.lineTo(cx + 38 + pxOff * 0.6, cy + 4);
+  ctx.lineTo(cx + 88 + pxOff * 0.6, cy - 16);
+  ctx.lineTo(cx + r, cy + 12);
   ctx.lineTo(cx + r, cy + r);
   ctx.closePath();
   ctx.fill();
 
-  // Bioluminescent marine snow & ballast vent surge bubbles
-  const surgeMult = state.ballastSurgeTimer > 0 || state.escaped ? 3.8 : 1.0;
-  for (const p of MARINE_PARTICLES) {
-    const py = ((p.y - t * p.speed * surgeMult + 140) % 280 + 280) % 280 - 140;
-    const px = p.x + Math.sin(t * 1.3 + p.phase) * 6;
-    const alpha = 0.28 + 0.45 * (0.5 + 0.5 * Math.sin(t * 2.1 + p.phase));
-    ctx.fillStyle = `rgba(116, 245, 240, ${alpha.toFixed(2)})`;
+  // Haunting bioluminescent deep-sea jellyfish drifting slowly in the trench!
+  const jx = cx + 48 + pxOff + Math.sin(t * 0.6) * 8;
+  const jy = cy - 36 + pyOff + Math.cos(t * 0.85) * 6;
+  ctx.save();
+  ctx.shadowColor = '#66f0ff';
+  ctx.shadowBlur = 14;
+  ctx.fillStyle = 'rgba(128, 245, 255, 0.34)';
+  ctx.beginPath();
+  ctx.ellipse(jx, jy, 16, 10, -0.15, Math.PI, 0);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(145, 248, 255, 0.42)';
+  ctx.lineWidth = 1.2;
+  for (let f = -2; f <= 2; f++) {
     ctx.beginPath();
-    ctx.arc(cx + px, cy + py, p.r * (surgeMult > 1 ? 1.35 : 1), 0, Math.PI * 2);
+    ctx.moveTo(jx + f * 4.5, jy);
+    ctx.quadraticCurveTo(
+      jx + f * 6 + Math.sin(t * 2.4 + f) * 5,
+      jy + 16,
+      jx + f * 5 + Math.cos(t * 2 + f) * 6,
+      jy + 32
+    );
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Hydrothermal vent chimney plume (lower-left trench floor)
+  for (let p = 0; p < 5; p++) {
+    const age = (t * 0.45 + p * 0.2) % 1;
+    const vx = cx - 64 + pxOff + Math.sin(t + p) * 6 + age * 10;
+    const vy = cy + 68 - age * 78;
+    ctx.fillStyle = `rgba(110, 175, 190, ${(0.18 * (1 - age)).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(vx, vy, 7 + age * 16, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Faintly etched hairline glass marks in normal light; blazing violet-cyan under UV beam!
+  // Near craggy volcanic seabed & vent chimney (depth layer 2)
+  ctx.fillStyle = '#03111b';
+  ctx.beginPath();
+  ctx.moveTo(cx - r, cy + r);
+  ctx.lineTo(cx - r, cy + 56);
+  ctx.lineTo(cx - 76 + pxOff, cy + 44);
+  ctx.lineTo(cx - 64 + pxOff, cy + 28);
+  ctx.lineTo(cx - 52 + pxOff, cy + 48);
+  ctx.lineTo(cx - 12 + pxOff, cy + 62);
+  ctx.lineTo(cx + 34 + pxOff, cy + 44);
+  ctx.lineTo(cx + 76 + pxOff, cy + 22);
+  ctx.lineTo(cx + 102 + pxOff, cy + 50);
+  ctx.lineTo(cx + r, cy + 36);
+  ctx.lineTo(cx + r, cy + r);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bioluminescent marine snow & ballast vent bubble rush
+  const surgeMult = state.ballastSurgeTimer > 0 || state.escaped ? 3.8 : 1.0;
+  for (const p of MARINE_SNOW) {
+    const py = ((p.y - t * p.speed * surgeMult + 135) % 270 + 270) % 270 - 135;
+    const px = p.x + Math.sin(t * 1.3 + p.phase) * 6;
+    const alpha = 0.26 + 0.46 * (0.5 + 0.5 * Math.sin(t * 2.1 + p.phase));
+    ctx.fillStyle = `rgba(122, 246, 242, ${alpha.toFixed(2)})`;
+    ctx.beginPath();
+    ctx.arc(cx + px, cy + py, p.r * (surgeMult > 1 ? 1.38 : 1), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Hidden Phosphor Ink Layer (barely visible etched hairline in amber light -> dazzling violet-cyan under UV Torch!)
   const uvOn = isUvBeamActive(state);
-  const dxPtr = state.pointer.x - cx;
-  const dyPtr = state.pointer.y - cy;
-  const ptrDist = Math.hypot(dxPtr, dyPtr);
+  const ptrDist = Math.hypot(state.pointer.x - cx, state.pointer.y - cy);
   const uvIntensity = uvOn
-    ? Math.max(0.35, 1 - Math.max(0, ptrDist - 70) / 170)
+    ? Math.max(0.38, 1 - Math.max(0, ptrDist - 76) / 170)
     : state.uvCodeDiscovered
       ? 0.24
-      : 0.08;
+      : 0.09;
 
-  // Phosphor calibration arc & 4 hidden glyphs (◆ ▲ ■ ●)
   ctx.save();
   ctx.strokeStyle = uvOn
-    ? `rgba(178, 130, 255, ${(uvIntensity * 0.72).toFixed(2)})`
-    : `rgba(175, 220, 232, ${uvIntensity.toFixed(2)})`;
+    ? `rgba(186, 138, 255, ${(uvIntensity * 0.78).toFixed(2)})`
+    : `rgba(175, 222, 236, ${uvIntensity.toFixed(2)})`;
   ctx.lineWidth = uvOn ? 2.2 : 1;
   ctx.setLineDash([5, 5]);
   ctx.beginPath();
@@ -345,7 +596,7 @@ function drawBowPorthole(ctx, state) {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const glyphPositions = [
+  const glyphCoords = [
     [cx - 66, cy + 8],
     [cx - 22, cy + 28],
     [cx + 22, cy + 28],
@@ -355,99 +606,129 @@ function drawBowPorthole(ctx, state) {
   if (uvOn || state.uvCodeDiscovered) {
     ctx.font = '700 11px Consolas, monospace';
     ctx.fillStyle = uvOn
-      ? `rgba(216, 186, 255, ${(uvIntensity * 0.95).toFixed(2)})`
-      : 'rgba(155, 210, 230, 0.32)';
+      ? `rgba(222, 196, 255, ${(uvIntensity * 0.96).toFixed(2)})`
+      : 'rgba(155, 212, 230, 0.34)';
     ctx.fillText('BALLAST OVERRIDE ORDER', cx, cy - 34);
   }
 
   UV_PHOSPHOR_SEQUENCE.forEach((glyph, idx) => {
-    const [gx, gy] = glyphPositions[idx];
+    const [gx, gy] = glyphCoords[idx];
     ctx.save();
     if (uvOn) {
       ctx.shadowColor = '#b478ff';
-      ctx.shadowBlur = 18 * uvIntensity;
-      ctx.fillStyle = `rgba(225, 200, 255, ${Math.min(1, uvIntensity * 1.15).toFixed(2)})`;
-      ctx.font = '900 32px "Segoe UI", sans-serif';
+      ctx.shadowBlur = 20 * uvIntensity;
+      ctx.fillStyle = `rgba(232, 210, 255, ${Math.min(1, uvIntensity * 1.15).toFixed(2)})`;
+      ctx.font = '900 33px "Segoe UI", sans-serif';
     } else {
-      ctx.fillStyle = `rgba(182, 224, 238, ${uvIntensity.toFixed(2)})`;
+      ctx.fillStyle = `rgba(182, 226, 240, ${uvIntensity.toFixed(2)})`;
       ctx.font = '700 24px "Segoe UI", sans-serif';
     }
     ctx.fillText(glyph, gx, gy);
 
     if (uvOn) {
       ctx.shadowBlur = 6;
-      ctx.font = '700 10px Consolas, monospace';
-      ctx.fillStyle = `rgba(130, 245, 235, ${uvIntensity.toFixed(2)})`;
+      ctx.font = '800 10.5px Consolas, monospace';
+      ctx.fillStyle = `rgba(130, 248, 238, ${uvIntensity.toFixed(2)})`;
       ctx.fillText(`${idx + 1}`, gx, gy + 26);
     }
     ctx.restore();
   });
   ctx.restore();
 
-  // Curved thick glass specular reflection arc
-  const spec = ctx.createLinearGradient(cx - r, cy - r, cx + 30, cy);
-  spec.addColorStop(0, 'rgba(220, 248, 255, 0.24)');
-  spec.addColorStop(0.45, 'rgba(180, 235, 250, 0.05)');
+  // Thick curved glass glare + tiny condensation beads along lower arc
+  const spec = ctx.createLinearGradient(cx - r, cy - r, cx + 32, cy + 10);
+  spec.addColorStop(0, 'rgba(225, 250, 255, 0.25)');
+  spec.addColorStop(0.42, 'rgba(180, 235, 250, 0.06)');
   spec.addColorStop(1, 'rgba(255, 255, 255, 0)');
   ctx.fillStyle = spec;
   ctx.beginPath();
-  ctx.arc(cx - 26, cy - 28, r * 0.85, 0, Math.PI * 2);
+  ctx.arc(cx - 28, cy - 30, r * 0.84, 0, Math.PI * 2);
   ctx.fill();
+
+  for (const [dx, dy, dr] of [[-58, 72, 2.2], [-22, 92, 1.8], [44, 84, 2.4], [76, 56, 1.7]]) {
+    ctx.fillStyle = 'rgba(190, 240, 250, 0.38)';
+    ctx.beginPath();
+    ctx.arc(cx + dx, cy + dy, dr, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.restore(); // end porthole clip
 
-  // 16 brass bolts around bezel
+  // 16 heavy hex flange bolts around brass bezel
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
-    const bx = cx + Math.cos(a) * (r + 13);
-    const by = cy + Math.sin(a) * (r + 13);
-    drawRivet(ctx, bx, by, 3.6);
+    drawRivet(ctx, cx + Math.cos(a) * (r + 14), cy + Math.sin(a) * (r + 14), 3.8);
   }
 
-  // Brass engraved plaque at bottom of porthole
-  drawRoundedRect(ctx, cx - 72, cy + r + 4, 144, 20, 3);
-  ctx.fillStyle = '#3a2b14';
+  // Engraved brass bulkhead nameplate
+  drawRoundedRect(ctx, cx - 78, cy + r + 3, 156, 21, 3);
+  ctx.fillStyle = '#2d200e';
   ctx.fill();
-  ctx.strokeStyle = '#c99f54';
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = '#d4a95a';
+  ctx.lineWidth = 1.4;
   ctx.stroke();
-  ctx.fillStyle = '#f2d99f';
-  ctx.font = '700 10px Consolas, monospace';
+  ctx.fillStyle = '#f5dea6';
+  ctx.font = '800 10px Consolas, monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('BOW VIEWPORT · -3,480m', cx, cy + r + 17);
+  ctx.fillText('BOW VIEWPORT · -3,480m', cx, cy + r + 16);
   ctx.restore();
 }
 
-function drawTrenchChart(ctx) {
+function drawTrenchChart(ctx, state, textures) {
   const x = 58;
   const y = 62;
   const w = 240;
   const h = 138;
 
   ctx.save();
-  // Drop shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-  ctx.fillRect(x + 4, y + 6, w, h);
+  // Soft curled corner cast shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+  ctx.beginPath();
+  ctx.moveTo(x + 5, y + 6);
+  ctx.lineTo(x + w + 5, y + 6);
+  ctx.lineTo(x + w + 2, y + h + 8);
+  ctx.lineTo(x + 5, y + h + 6);
+  ctx.closePath();
+  ctx.fill();
 
-  // Weathered nautical chart paper
+  // Aged parchment sheet
   const paper = ctx.createLinearGradient(x, y, x + w, y + h);
-  paper.addColorStop(0, '#dfd4b8');
-  paper.addColorStop(1, '#c3b38d');
+  paper.addColorStop(0, '#e5dabf');
+  paper.addColorStop(0.65, '#d1c29d');
+  paper.addColorStop(1, '#bda980');
   ctx.fillStyle = paper;
   ctx.fillRect(x, y, w, h);
 
-  ctx.strokeStyle = '#6c5838';
+  if (textures?.parchmentPattern) {
+    ctx.fillStyle = textures.parchmentPattern;
+    ctx.fillRect(x, y, w, h);
+  }
+
+  ctx.strokeStyle = '#685231';
   ctx.lineWidth = 2;
   ctx.strokeRect(x, y, w, h);
 
-  // Subtle bathymetry contour curves
-  ctx.strokeStyle = 'rgba(28, 74, 96, 0.25)';
+  // Delicate bathymetry contours + miniature compass rose
+  ctx.strokeStyle = 'rgba(24, 72, 96, 0.24)';
   ctx.lineWidth = 1.2;
   for (let i = 0; i < 4; i++) {
     ctx.beginPath();
-    ctx.moveTo(x + 8, y + 40 + i * 22);
-    ctx.bezierCurveTo(x + 74, y + 24 + i * 18, x + 158, y + 64 + i * 14, x + w - 8, y + 36 + i * 20);
+    ctx.moveTo(x + 8, y + 38 + i * 24);
+    ctx.bezierCurveTo(x + 76, y + 22 + i * 18, x + 158, y + 64 + i * 14, x + w - 8, y + 34 + i * 20);
     ctx.stroke();
   }
+  // Tiny nautical compass rose at top-right of chart
+  ctx.save();
+  ctx.translate(x + w - 22, y + 16);
+  ctx.strokeStyle = 'rgba(32, 62, 82, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(0, 0, 7, 0, Math.PI * 2);
+  ctx.moveTo(-9, 0);
+  ctx.lineTo(9, 0);
+  ctx.moveTo(0, -9);
+  ctx.lineTo(0, 9);
+  ctx.stroke();
+  ctx.restore();
 
   // Chart heading
   ctx.fillStyle = '#182936';
@@ -459,10 +740,10 @@ function drawTrenchChart(ctx) {
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(x + 10, y + 26);
-  ctx.lineTo(x + w - 10, y + 26);
+  ctx.lineTo(x + w - 34, y + 26);
   ctx.stroke();
 
-  // Plain-sight readable 2x2 cipher tiles (crisp even at 768px contact sheet!)
+  // High-contrast plain-sight cipher tiles
   CHART_STATIONS.forEach((st, i) => {
     const col = i % 2;
     const row = Math.floor(i / 2);
@@ -470,30 +751,42 @@ function drawTrenchChart(ctx) {
     const by = y + 36 + row * 46;
 
     drawRoundedRect(ctx, bx, by, 102, 38, 4);
-    ctx.fillStyle = 'rgba(22, 42, 56, 0.14)';
+    ctx.fillStyle = 'rgba(20, 42, 58, 0.14)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(34, 62, 82, 0.48)';
+    ctx.strokeStyle = 'rgba(36, 62, 82, 0.5)';
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    ctx.fillStyle = '#113347';
+    ctx.fillStyle = '#0e3247';
     ctx.font = '900 20px "Segoe UI", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(st.symbol, bx + 22, by + 26);
 
-    ctx.fillStyle = '#6f2918';
+    ctx.fillStyle = '#7b2615';
     ctx.font = '900 21px Consolas, monospace';
     ctx.fillText(`=${st.digit}`, bx + 68, by + 26);
   });
 
-  // 4 brass corner tacks
-  for (const [tx, ty] of [
-    [x + 6, y + 6],
-    [x + w - 6, y + 6],
-    [x + 6, y + h - 6],
-    [x + w - 6, y + h - 6],
-  ]) {
-    ctx.fillStyle = '#d4a652';
+  // Subtle UV secret margin note when UV Torch sweeps near the chart!
+  if (isUvBeamActive(state)) {
+    const d = Math.hypot(state.pointer.x - (x + w / 2), state.pointer.y - (y + h / 2));
+    if (d < 175) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(130, 62, 235, 0.9)';
+      ctx.font = '800 9.5px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('365nm → SWEEP BOW GLASS', x + w / 2, y + h - 5);
+      ctx.restore();
+    }
+  }
+
+  // 4 gleaming brass thumbtacks
+  for (const [tx, ty] of [[x + 6, y + 6], [x + w - 6, y + 6], [x + 6, y + h - 6], [x + w - 6, y + h - 6]]) {
+    ctx.fillStyle = '#5a3e16';
+    ctx.beginPath();
+    ctx.arc(tx + 1, ty + 1, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e8c16f';
     ctx.beginPath();
     ctx.arc(tx, ty, 3.2, 0, Math.PI * 2);
     ctx.fill();
@@ -501,20 +794,29 @@ function drawTrenchChart(ctx) {
   ctx.restore();
 }
 
-function drawAnalogGauge(ctx, cx, cy, r, title, tag, value, maxVal, dangerFrom, accentColor) {
+function drawAnalogGauge(ctx, cx, cy, r, title, tag, value, maxVal, dangerFrom, accentColor, misted) {
   ctx.save();
-  // Brass casing
+  // Drop shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.beginPath();
+  ctx.arc(cx + 2, cy + 3, r + 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Machined brass bezel
   const rim = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-  rim.addColorStop(0, '#d8b062');
-  rim.addColorStop(0.5, '#7c5c28');
-  rim.addColorStop(1, '#ba8f44');
+  rim.addColorStop(0, '#e5bf70');
+  rim.addColorStop(0.45, '#7c5c28');
+  rim.addColorStop(1, '#c39749');
   ctx.fillStyle = rim;
   ctx.beginPath();
   ctx.arc(cx, cy, r + 6, 0, Math.PI * 2);
   ctx.fill();
 
-  // Dial face
-  ctx.fillStyle = '#111b24';
+  // Recessed cream-dark gauge face
+  const face = ctx.createRadialGradient(cx, cy - 8, 4, cx, cy, r);
+  face.addColorStop(0, '#1a2733');
+  face.addColorStop(1, '#0b1218');
+  ctx.fillStyle = face;
   ctx.beginPath();
   ctx.arc(cx, cy, r, 0, Math.PI * 2);
   ctx.fill();
@@ -522,18 +824,17 @@ function drawAnalogGauge(ctx, cx, cy, r, title, tag, value, maxVal, dangerFrom, 
   // Danger arc
   const startA = Math.PI * 0.75;
   const sweep = Math.PI * 1.5;
-  const dangerStart = startA + (dangerFrom / maxVal) * sweep;
-  ctx.strokeStyle = 'rgba(226, 76, 59, 0.65)';
+  ctx.strokeStyle = 'rgba(226, 76, 59, 0.72)';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.arc(cx, cy, r - 6, dangerStart, startA + sweep);
+  ctx.arc(cx, cy, r - 6, startA + (dangerFrom / maxVal) * sweep, startA + sweep);
   ctx.stroke();
 
-  // Tick marks
+  // Crisp tick marks
   for (let i = 0; i <= maxVal; i++) {
     const a = startA + (i / maxVal) * sweep;
     const inner = i % 3 === 0 ? r - 11 : r - 7;
-    ctx.strokeStyle = i % 3 === 0 ? '#e3c78a' : '#6b8299';
+    ctx.strokeStyle = i % 3 === 0 ? '#ead092' : '#6c859c';
     ctx.lineWidth = i % 3 === 0 ? 1.8 : 1;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
@@ -541,13 +842,13 @@ function drawAnalogGauge(ctx, cx, cy, r, title, tag, value, maxVal, dangerFrom, 
     ctx.stroke();
   }
 
-  // Big clear digital/engraved value pill inside gauge face
+  // Digital/engraved numeral & tag
   ctx.fillStyle = accentColor;
   ctx.font = '900 18px Consolas, monospace';
   ctx.textAlign = 'center';
   ctx.fillText(String(Math.round(value)), cx, cy + 20);
 
-  ctx.fillStyle = '#9bb4c9';
+  ctx.fillStyle = '#9db7cd';
   ctx.font = '700 8.5px Consolas, monospace';
   ctx.fillText(tag, cx, cy - 11);
 
@@ -560,28 +861,46 @@ function drawAnalogGauge(ctx, cx, cy, r, title, tag, value, maxVal, dangerFrom, 
   ctx.lineTo(cx + Math.cos(needleA) * (r - 10), cy + Math.sin(needleA) * (r - 10));
   ctx.stroke();
 
-  ctx.fillStyle = '#e5be70';
+  ctx.fillStyle = '#e8c474';
   ctx.beginPath();
-  ctx.arc(cx, cy, 4.2, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 4.4, 0, Math.PI * 2);
   ctx.fill();
 
-  // Label plate below gauge
-  ctx.fillStyle = '#e6d6b4';
+  // Curved glass glint (plus light condensation mist until steam valve vented!)
+  ctx.fillStyle = misted ? 'rgba(180, 216, 228, 0.14)' : 'rgba(220, 246, 255, 0.08)';
+  ctx.beginPath();
+  ctx.arc(cx - 8, cy - 10, r * 0.65, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Label below gauge
+  ctx.fillStyle = '#ead8b4';
   ctx.font = '700 9.5px Consolas, monospace';
   ctx.fillText(title, cx, cy + r + 18);
   ctx.restore();
 }
 
 function drawGaugeCluster(ctx, state) {
-  // Backplate
-  drawRoundedRect(ctx, 60, 224, 240, 108, 6);
-  ctx.fillStyle = '#141e28';
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+  drawRoundedRect(ctx, 64, 228, 240, 108, 6);
   ctx.fill();
-  ctx.strokeStyle = '#3c5064';
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
 
-  drawAnalogGauge(ctx, 122, 272, 34, 'OUTER ◎ AZIMUTH', 'AZIM', 3, 12, 10, '#f3b24c');
+  drawRoundedRect(ctx, 60, 224, 240, 108, 6);
+  const plate = ctx.createLinearGradient(60, 224, 300, 332);
+  plate.addColorStop(0, '#1f2d3b');
+  plate.addColorStop(1, '#101922');
+  ctx.fillStyle = plate;
+  ctx.fill();
+  ctx.strokeStyle = '#485f76';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  drawRivet(ctx, 68, 232, 2.3);
+  drawRivet(ctx, 292, 232, 2.3);
+  drawRivet(ctx, 68, 324, 2.3);
+  drawRivet(ctx, 292, 324, 2.3);
+
+  const misted = !state.steamVented;
+  drawAnalogGauge(ctx, 122, 272, 34, 'OUTER ◎ AZIMUTH', 'AZIM', 3, 12, 10, '#f3b24c', misted);
   drawAnalogGauge(
     ctx,
     238,
@@ -592,8 +911,10 @@ function drawGaugeCluster(ctx, state) {
     state.ballastBar,
     12,
     8,
-    state.lock2Open ? '#33e3c6' : '#ef5b4a'
+    state.lock2Open ? '#33e3c6' : '#ef5b4a',
+    misted
   );
+  ctx.restore();
 }
 
 function drawSpecimenLocker(ctx, state) {
@@ -603,134 +924,190 @@ function drawSpecimenLocker(ctx, state) {
   const h = 170;
 
   ctx.save();
-  // Heavy iron cabinet frame
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-  ctx.fillRect(x + 5, y + 6, w, h);
+  // Cast wall shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+  ctx.fillRect(x + 6, y + 8, w, h);
 
+  // Heavy outer steel housing
   drawRoundedRect(ctx, x, y, w, h, 6);
   ctx.fillStyle = '#182430';
   ctx.fill();
-  ctx.strokeStyle = state.lock1Open ? '#33e3c6' : '#556c82';
+  ctx.strokeStyle = state.lock1Open ? '#33e3c6' : '#587086';
   ctx.lineWidth = 2.4;
   ctx.stroke();
 
-  // Header strip & Lock I status LED
-  ctx.fillStyle = '#0e1720';
+  // Header strip & Lock I jewel LED
+  ctx.fillStyle = '#0d151e';
   ctx.fillRect(x + 3, y + 3, w - 6, 26);
   ctx.fillStyle = state.lock1Open ? '#33e3c6' : '#e24c3b';
   ctx.shadowColor = ctx.fillStyle;
-  ctx.shadowBlur = 10;
+  ctx.shadowBlur = 11;
   ctx.beginPath();
-  ctx.arc(x + 18, y + 16, 5, 0, Math.PI * 2);
+  ctx.arc(x + 18, y + 16, 5.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.shadowBlur = 0;
 
-  ctx.fillStyle = '#e5eef5';
+  ctx.fillStyle = '#edf5fb';
   ctx.font = '800 11px Consolas, monospace';
   ctx.textAlign = 'left';
   ctx.fillText(state.lock1Open ? 'LOCK I · UNLOCKED' : 'LOCK I · SPECIMEN LOCKER', x + 31, y + 20);
 
-  if (!state.lock1Open) {
-    // Closed riveted door with louvers & prominent brass padlock
-    const door = ctx.createLinearGradient(x, y + 32, x + w, y + h);
-    door.addColorStop(0, '#273849');
-    door.addColorStop(1, '#15202b');
-    ctx.fillStyle = door;
-    ctx.fillRect(x + 10, y + 36, w - 20, h - 46);
-    ctx.strokeStyle = '#40566b';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(x + 10, y + 36, w - 20, h - 46);
+  // Always draw recessed cabinet interior behind door
+  ctx.fillStyle = '#091119';
+  ctx.fillRect(x + 10, y + 34, w - 20, h - 44);
 
-    // Louver vents
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = '#0d151e';
-      ctx.fillRect(x + 26, y + 54 + i * 14, 92, 6);
+  if (state.lock1Open) {
+    // Warm interior cabinet bulb glow + shelf + preserved glowing specimen jar + physical collectible gear!
+    const cabGlow = ctx.createRadialGradient(x + w * 0.5, y + 54, 6, x + w * 0.5, y + 96, 118);
+    cabGlow.addColorStop(0, 'rgba(248, 188, 92, 0.28)');
+    cabGlow.addColorStop(0.55, 'rgba(51, 227, 198, 0.14)');
+    cabGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = cabGlow;
+    ctx.fillRect(x + 10, y + 34, w - 20, h - 44);
+
+    // Metal interior shelves
+    ctx.fillStyle = '#2c3f52';
+    ctx.fillRect(x + 10, y + 118, w - 20, 7);
+    ctx.fillStyle = '#182430';
+    ctx.fillRect(x + 10, y + 125, w - 20, 3);
+
+    // Glowing preserved deep-sea specimen jar (left corner — authentic thematic detail!)
+    ctx.fillStyle = 'rgba(235, 168, 56, 0.28)';
+    drawRoundedRect(ctx, x + 18, y + 66, 26, 48, 5);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(245, 206, 128, 0.65)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#8b652d';
+    ctx.fillRect(x + 21, y + 60, 20, 7);
+    // Tiny glowing benthic specimen inside jar
+    ctx.fillStyle = '#ffd87a';
+    ctx.beginPath();
+    ctx.arc(x + 31, y + 92, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Collectible tools sitting on the shelf until taken
+    if (!state.uvTorchTaken) {
+      ctx.fillStyle = '#53677d';
+      drawRoundedRect(ctx, x + 56, y + 94, 44, 15, 3);
+      ctx.fill();
+      ctx.fillStyle = '#7e5cd6';
+      ctx.fillRect(x + 96, y + 91, 12, 21);
+    }
+    if (!state.fuseTaken) {
+      ctx.fillStyle = '#d98845';
+      ctx.fillRect(x + 118, y + 94, 10, 18);
+      ctx.fillRect(x + 144, y + 94, 10, 18);
+      ctx.fillStyle = '#6fe2f2';
+      ctx.fillRect(x + 128, y + 96, 16, 14);
+    }
+    if (!state.cardTaken) {
+      ctx.fillStyle = '#14445f';
+      ctx.fillRect(x + 164, y + 78, 36, 34);
+      ctx.strokeStyle = '#54d8ee';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 164, y + 78, 36, 34);
     }
 
-    // Prominent Brass Padlock + Keyhole (immediately readable!)
-    const px = x + 162;
-    const py = y + 98;
-    // Shackle
-    ctx.strokeStyle = '#c8d6e0';
-    ctx.lineWidth = 5;
+    ctx.fillStyle = state.uvTorchTaken && state.fuseTaken && state.cardTaken ? '#7596ad' : '#b2faf0';
+    ctx.font = '700 10px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      state.uvTorchTaken && state.fuseTaken && state.cardTaken
+        ? 'SPECIMEN BAY · GEAR COLLECTED'
+        : 'CLICK TO COLLECT GEAR',
+      x + w / 2,
+      y + 146
+    );
+  }
+
+  // Physical hinged steel cabinet door (swings outward to left when Lock I unlocked!)
+  const swing = state.lockerDoorAngle; // 0 = closed, 1 = wide open left
+  ctx.save();
+  ctx.translate(x + 10, y + 34);
+  if (swing < 0.99) {
+    // Closing/closed door face
+    const scaleX = Math.max(0.08, 1 - swing * 1.15);
+    ctx.scale(scaleX, 1);
+    const door = ctx.createLinearGradient(0, 0, w - 20, h - 44);
+    door.addColorStop(0, '#2c3f52');
+    door.addColorStop(0.55, '#1d2b38');
+    door.addColorStop(1, '#121c26');
+    ctx.fillStyle = door;
+    ctx.fillRect(0, 0, w - 20, h - 44);
+    ctx.strokeStyle = '#4c657c';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(0, 0, w - 20, h - 44);
+
+    // Stamped bay stencil & shadow louvers
+    ctx.fillStyle = 'rgba(227, 190, 114, 0.55)';
+    ctx.font = '800 9px Consolas, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('BAY 04 · BIO-SPECIMEN', 14, 18);
+
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = '#0c131b';
+      ctx.fillRect(14, 28 + i * 14, 96, 6);
+      ctx.fillStyle = '#3c5266';
+      ctx.fillRect(14, 34 + i * 14, 96, 1.5);
+    }
+
+    // Prominent 3D Antique Brass Padlock & Steel Hasp (instantly visible at 768px!)
+    const px = 152;
+    const py = 64;
+    ctx.fillStyle = '#465c72';
+    ctx.fillRect(px - 10, py - 24, 20, 14);
+    // Steel shackle
+    ctx.strokeStyle = '#d3e1ec';
+    ctx.lineWidth = 5.2;
     ctx.beginPath();
-    ctx.arc(px, py - 8, 13, Math.PI, 0);
+    ctx.arc(px, py - 7, 13, Math.PI, 0);
     ctx.stroke();
 
-    // Brass lock body
-    const lockGrad = ctx.createLinearGradient(px - 18, py - 4, px + 18, py + 30);
-    lockGrad.addColorStop(0, '#f0cc7c');
-    lockGrad.addColorStop(0.5, '#ba8b3e');
-    lockGrad.addColorStop(1, '#75521d');
-    drawRoundedRect(ctx, px - 18, py - 4, 36, 34, 5);
+    // Sculpted brass lock body
+    const lockGrad = ctx.createLinearGradient(px - 19, py - 4, px + 19, py + 32);
+    lockGrad.addColorStop(0, '#fae094');
+    lockGrad.addColorStop(0.45, '#c49341');
+    lockGrad.addColorStop(1, '#6f4d1a');
+    drawRoundedRect(ctx, px - 19, py - 4, 38, 35, 5);
     ctx.fillStyle = lockGrad;
     ctx.fill();
-    ctx.strokeStyle = '#3f2a0e';
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#3b270b';
+    ctx.lineWidth = 1.6;
     ctx.stroke();
 
-    // Keyhole silhouette
-    ctx.fillStyle = '#1a1207';
+    // Keyhole cutout
+    ctx.fillStyle = '#181006';
     ctx.beginPath();
-    ctx.arc(px, py + 9, 4.2, 0, Math.PI * 2);
+    ctx.arc(px, py + 9, 4.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
     ctx.moveTo(px - 2.6, py + 11);
     ctx.lineTo(px + 2.6, py + 11);
-    ctx.lineTo(px + 4, py + 22);
-    ctx.lineTo(px - 4, py + 22);
+    ctx.lineTo(px + 4.2, py + 23);
+    ctx.lineTo(px - 4.2, py + 23);
     ctx.closePath();
     ctx.fill();
   } else {
-    // Open cabinet interior showing recessed shelf & items until collected
-    ctx.fillStyle = '#0b141d';
-    ctx.fillRect(x + 10, y + 36, w - 20, h - 46);
+    // Wide-open door edge swung out to the left in perspective!
     ctx.fillStyle = '#253647';
-    ctx.fillRect(x + 10, y + 118, w - 20, 7);
-
-    // Subtle interior amber lamp glow
-    const shelfGlow = ctx.createRadialGradient(x + w / 2, y + 76, 8, x + w / 2, y + 96, 100);
-    shelfGlow.addColorStop(0, 'rgba(51, 227, 198, 0.22)');
-    shelfGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = shelfGlow;
-    ctx.fillRect(x + 10, y + 36, w - 20, h - 46);
-
-    if (!state.uvTorchTaken) {
-      // UV Torch silhouette
-      ctx.fillStyle = '#7356c2';
-      ctx.fillRect(x + 26, y + 88, 42, 16);
-      ctx.fillStyle = '#b993ff';
-      ctx.fillRect(x + 64, y + 85, 10, 22);
-    }
-    if (!state.fuseTaken) {
-      // Copper Fuse silhouette
-      ctx.fillStyle = '#d98845';
-      ctx.fillRect(x + 98, y + 88, 10, 20);
-      ctx.fillRect(x + 126, y + 88, 10, 20);
-      ctx.fillStyle = '#89d6e4';
-      ctx.fillRect(x + 108, y + 91, 18, 14);
-    }
-    if (!state.cardTaken) {
-      // Calibration Card silhouette
-      ctx.fillStyle = '#15435e';
-      ctx.fillRect(x + 156, y + 78, 36, 32);
-      ctx.strokeStyle = '#53d5ec';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(x + 156, y + 78, 36, 32);
-    }
-
-    if (state.uvTorchTaken && state.fuseTaken && state.cardTaken) {
-      ctx.fillStyle = '#608199';
-      ctx.font = '700 11px Consolas, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('TOOLS RECOVERED', x + w / 2, y + 96);
-    } else {
-      ctx.fillStyle = '#aef7eb';
-      ctx.font = '700 10px Consolas, monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText('CLICK TO COLLECT GEAR', x + w / 2, y + 146);
-    }
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-24, -8);
+    ctx.lineTo(-24, h - 36);
+    ctx.lineTo(0, h - 44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#566f87';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
   }
+  ctx.restore();
+
+  // Twin brass hinges on left cabinet edge
+  ctx.fillStyle = '#b48a46';
+  ctx.fillRect(x + 7, y + 50, 6, 18);
+  ctx.fillRect(x + 7, y + 126, 6, 18);
   ctx.restore();
 }
 
@@ -741,30 +1118,25 @@ function drawDeckGrateAndKey(ctx, state) {
   const h = 56;
 
   ctx.save();
-  // Dark bilge recess
   drawRoundedRect(ctx, x, y, w, h, 4);
-  ctx.fillStyle = '#060b10';
+  ctx.fillStyle = '#050a0f';
   ctx.fill();
-  ctx.strokeStyle = '#2d4052';
+  ctx.strokeStyle = '#32475c';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Gleaming Brass Key inside recess (visible slightly through grate even before opening, full once pried open!)
   if (!state.keyTaken) {
     const pulse = 0.72 + 0.28 * Math.sin(state.ambientTime * 4.2);
     ctx.save();
-    ctx.translate(x + 114, y + 32);
+    ctx.translate(x + 114, y + 31);
     ctx.rotate(-0.18);
-    ctx.shadowColor = `rgba(246, 204, 104, ${pulse.toFixed(2)})`;
-    ctx.shadowBlur = state.grateOpened ? 14 : 6;
-    ctx.strokeStyle = '#f3cb74';
-    ctx.fillStyle = '#d4a24a';
-    ctx.lineWidth = 3.2;
-    // Key bow
+    ctx.shadowColor = `rgba(248, 208, 108, ${pulse.toFixed(2)})`;
+    ctx.shadowBlur = state.grateOpened ? 16 : 7;
+    ctx.strokeStyle = '#f8d682';
+    ctx.lineWidth = 3.4;
     ctx.beginPath();
-    ctx.arc(-20, 0, 9, 0, Math.PI * 2);
+    ctx.arc(-20, 0, 9.2, 0, Math.PI * 2);
     ctx.stroke();
-    // Shaft & teeth
     ctx.beginPath();
     ctx.moveTo(-11, 0);
     ctx.lineTo(24, 0);
@@ -776,18 +1148,17 @@ function drawDeckGrateAndKey(ctx, state) {
     ctx.restore();
   }
 
-  // Iron grate cover (slightly askew when closed, slid aside when opened)
   ctx.save();
   if (state.grateOpened) {
-    ctx.translate(x - 14, y + 12);
-    ctx.rotate(-0.14);
-    ctx.globalAlpha = 0.65;
+    ctx.translate(x - 16, y + 12);
+    ctx.rotate(-0.15);
+    ctx.globalAlpha = 0.68;
   } else {
     ctx.translate(x + 6, y - 3);
     ctx.rotate(0.03);
   }
-  ctx.strokeStyle = '#4e6378';
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#566d82';
+  ctx.lineWidth = 2.6;
   ctx.strokeRect(0, 0, w - 12, h - 6);
   for (let gx = 16; gx < w - 18; gx += 18) {
     ctx.beginPath();
@@ -797,8 +1168,7 @@ function drawDeckGrateAndKey(ctx, state) {
   }
   ctx.restore();
 
-  // Subtle floor stencil
-  ctx.fillStyle = '#8aa5bb';
+  ctx.fillStyle = '#92adc4';
   ctx.font = '700 9.5px Consolas, monospace';
   ctx.textAlign = 'center';
   ctx.fillText(
@@ -813,173 +1183,228 @@ function drawEscapeHatchAndDial(ctx, state) {
   const cx = 640;
   const cy = 468;
   const r = 136;
+  const openAmt = state.hatchOpenProgress;
 
   ctx.save();
-  // Heavy outer bulkhead collar shadow
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+  // When hatch opens, cast radiant sunlit-turquoise escape glow out across surrounding steel cabin!
+  if (openAmt > 0.05) {
+    const spill = ctx.createRadialGradient(cx, cy, r * 0.4, cx, cy, r + 155);
+    spill.addColorStop(0, `rgba(92, 248, 228, ${(0.42 * openAmt).toFixed(3)})`);
+    spill.addColorStop(0.55, `rgba(34, 185, 178, ${(0.18 * openAmt).toFixed(3)})`);
+    spill.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = spill;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 155, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Deep bolted collar shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
   ctx.beginPath();
-  ctx.arc(cx, cy + 8, r + 20, 0, Math.PI * 2);
+  ctx.arc(cx, cy + 9, r + 22, 0, Math.PI * 2);
   ctx.fill();
 
-  // Outer bolted steel ring
+  // Heavy machined cast-iron bulkhead collar
   const collar = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
-  collar.addColorStop(0, '#44586c');
-  collar.addColorStop(0.5, '#1e2c3a');
-  collar.addColorStop(1, '#314457');
+  collar.addColorStop(0, '#4f657b');
+  collar.addColorStop(0.45, '#1f2d3b');
+  collar.addColorStop(1, '#364a5e');
   ctx.fillStyle = collar;
   ctx.beginPath();
-  ctx.arc(cx, cy, r + 15, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r + 17, 0, Math.PI * 2);
   ctx.fill();
 
-  // Hazard yellow-brass warning stripes on bottom collar rim
-  ctx.strokeStyle = state.lock3Open ? '#33e3c6' : '#d69738';
-  ctx.lineWidth = 3;
+  // 12 Flange bolts around outer collar
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 12;
+    drawRivet(ctx, cx + Math.cos(a) * (r + 11), cy + Math.sin(a) * (r + 11), 3.4);
+  }
+
+  // Status accent ring (amber warning -> calm teal on breach)
+  ctx.strokeStyle = state.lock3Open ? '#33e3c6' : '#dfa140';
+  ctx.lineWidth = 3.2;
   ctx.beginPath();
-  ctx.arc(cx, cy, r + 8, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
   ctx.stroke();
 
-  // Interior Emergency Ascent Pod glowing tunnel (revealed when hatch swings open!)
+  // Interior Emergency Ascent Pod glowing docking airlock
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
   ctx.clip();
 
-  const podGrad = ctx.createRadialGradient(cx, cy - 12, 12, cx, cy, r);
-  podGrad.addColorStop(0, '#c8fff7');
-  podGrad.addColorStop(0.32, '#39d8c4');
-  podGrad.addColorStop(0.7, '#0f5c6e');
-  podGrad.addColorStop(1, '#051f2b');
+  const podGrad = ctx.createRadialGradient(cx, cy - 10, 12, cx, cy, r);
+  podGrad.addColorStop(0, '#e2fffb');
+  podGrad.addColorStop(0.28, '#4be6d2');
+  podGrad.addColorStop(0.68, '#106478');
+  podGrad.addColorStop(1, '#041d28');
   ctx.fillStyle = podGrad;
   ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
 
-  // Docking tunnel rings + rising bright bubbles
-  for (let dr = 28; dr < r; dr += 26) {
-    ctx.strokeStyle = 'rgba(210, 255, 250, 0.35)';
+  // Perspective glowing docking rings + rising sparkling bubbles
+  for (let dr = 26; dr < r; dr += 24) {
+    ctx.strokeStyle = 'rgba(220, 255, 252, 0.36)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(cx, cy, dr, 0, Math.PI * 2);
     ctx.stroke();
   }
-  if (state.hatchOpenProgress > 0.05) {
-    for (let i = 0; i < 24; i++) {
-      const bx = cx + Math.sin(i * 1.9 + state.ambientTime * 1.5) * (r * 0.72);
-      const by = cy + r - ((state.ambientTime * (42 + (i % 5) * 14) + i * 27) % (r * 2));
-      ctx.fillStyle = 'rgba(225, 255, 252, 0.72)';
+  if (openAmt > 0.05) {
+    for (let i = 0; i < 28; i++) {
+      const bx = cx + Math.sin(i * 1.9 + state.ambientTime * 1.5) * (r * 0.76);
+      const by = cy + r - ((state.ambientTime * (45 + (i % 5) * 14) + i * 25) % (r * 2));
+      ctx.fillStyle = 'rgba(232, 255, 252, 0.78)';
       ctx.beginPath();
-      ctx.arc(bx, by, 2 + (i % 4), 0, Math.PI * 2);
+      ctx.arc(bx, by, 1.8 + (i % 4), 0, Math.PI * 2);
       ctx.fill();
     }
   }
   ctx.restore();
 
-  // Heavy Circular Hatch Door (swings smoothly left on hydraulic hinge when breached!)
-  const openAmt = state.hatchOpenProgress;
+  // Heavy left-side cylindrical hydraulic hinges
+  ctx.fillStyle = '#3c4f63';
+  drawRoundedRect(ctx, cx - r - 14, cy - 56, 18, 32, 4);
+  ctx.fill();
+  drawRoundedRect(ctx, cx - r - 14, cy + 24, 18, 32, 4);
+  ctx.fill();
+  ctx.strokeStyle = '#6f879e';
+  ctx.lineWidth = 1.2;
+  ctx.strokeRect(cx - r - 14, cy - 56, 18, 32);
+  ctx.strokeRect(cx - r - 14, cy + 24, 18, 32);
+
+  // Heavy Circular Hatch Door (swings left in 3D perspective on hydraulic hinges!)
   ctx.save();
-  // Hinge pivot at left rim (cx - r, cy)
   ctx.translate(cx - r, cy);
+  if (openAmt > 0.08) {
+    // Visible machined steel door edge thickness as it swings open
+    ctx.fillStyle = '#4a6075';
+    ctx.beginPath();
+    ctx.ellipse(openAmt * 10, 0, 12 * openAmt, r - 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.scale(Math.max(0.14, 1 - openAmt * 0.86), 1);
   ctx.translate(r, 0);
 
-  const doorGrad = ctx.createRadialGradient(-28, -28, 12, 0, 0, r);
-  doorGrad.addColorStop(0, '#364a5d');
-  doorGrad.addColorStop(0.6, '#1e2c3a');
-  doorGrad.addColorStop(1, '#101922');
+  const doorGrad = ctx.createRadialGradient(-30, -32, 12, 0, 0, r);
+  doorGrad.addColorStop(0, '#3e5469');
+  doorGrad.addColorStop(0.58, '#202f3e');
+  doorGrad.addColorStop(1, '#0f1821');
   ctx.fillStyle = doorGrad;
   ctx.beginPath();
   ctx.arc(0, 0, r - 2, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#536b82';
-  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#5c758d';
+  ctx.lineWidth = 2.6;
   ctx.stroke();
 
-  // 3 Hydraulic Locking Dogs (Lock I left, Lock II right, Lock III bottom)
+  // 3 Sculpted Hydraulic Locking Dogs (Lock I, Lock II, Lock III)
   const dogs = [
-    { angle: Math.PI * 1.12, unlocked: state.lock1Open, label: 'I' },
-    { angle: -Math.PI * 0.12, unlocked: state.lock2Open, label: 'II' },
-    { angle: Math.PI * 0.5, unlocked: state.lock3Open, label: 'III' },
+    { angle: Math.PI * 1.12, unlocked: state.lock1Open },
+    { angle: -Math.PI * 0.12, unlocked: state.lock2Open },
+    { angle: Math.PI * 0.5, unlocked: state.lock3Open },
   ];
   for (const dog of dogs) {
     ctx.save();
     ctx.rotate(dog.angle);
     const retract = dog.unlocked ? 14 : 0;
-    drawRoundedRect(ctx, r - 30 - retract, -11, 28, 22, 4);
-    ctx.fillStyle = dog.unlocked ? '#1a524d' : '#4a2926';
+    drawRoundedRect(ctx, r - 32 - retract, -12, 30, 24, 4);
+    ctx.fillStyle = dog.unlocked ? '#164c48' : '#4a2623';
     ctx.fill();
     ctx.strokeStyle = dog.unlocked ? '#33e3c6' : '#e24c3b';
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    ctx.fillStyle = dog.unlocked ? '#33e3c6' : '#f3705e';
+    ctx.fillStyle = dog.unlocked ? '#33e3c6' : '#ff6b57';
+    ctx.shadowColor = ctx.fillStyle;
+    ctx.shadowBlur = 8;
     ctx.beginPath();
-    ctx.arc(r - 17 - retract, 0, 4, 0, Math.PI * 2);
+    ctx.arc(r - 17 - retract, 0, 4.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
 
-  // Live 3-Ring Brass Concentric Rotary Dial mounted on Hatch Face!
-  const ringSpecs = [
-    { radius: 88, width: 20, angle: state.dialVisualAngles[0], color: '#c89b4d', marker: '#f3b24c' },
-    { radius: 64, width: 19, angle: state.dialVisualAngles[1], color: '#a57c3a', marker: '#33e3c6' },
-    { radius: 41, width: 17, angle: state.dialVisualAngles[2], color: '#d8b062', marker: '#ef5b4a' },
-  ];
-
-  // Top fixed alignment arrow at 12 o'clock
-  ctx.fillStyle = '#f5cb75';
+  // Top fixed brass alignment triangle
+  ctx.fillStyle = '#fae094';
+  ctx.shadowColor = 'rgba(250, 224, 148, 0.65)';
+  ctx.shadowBlur = 6;
   ctx.beginPath();
   ctx.moveTo(0, -104);
-  ctx.lineTo(-8, -118);
-  ctx.lineTo(8, -118);
+  ctx.lineTo(-8, -119);
+  ctx.lineTo(8, -119);
   ctx.closePath();
   ctx.fill();
+  ctx.shadowBlur = 0;
 
+  // Live 3-Ring Brushed-Brass Concentric Rotary Dial on Hatch Face
+  const ringSpecs = [
+    { radius: 88, width: 20, angle: state.dialVisualAngles[0], c1: '#ddb262', c2: '#8a6427', marker: '#f3b24c' },
+    { radius: 64, width: 19, angle: state.dialVisualAngles[1], c1: '#bd9247', c2: '#6b4c1d', marker: '#33e3c6' },
+    { radius: 41, width: 17, angle: state.dialVisualAngles[2], c1: '#e4bc6e', c2: '#916a2c', marker: '#ef5b4a' },
+  ];
   ringSpecs.forEach((ring, rIdx) => {
     ctx.save();
     ctx.rotate(-ring.angle);
-    // Ring base
-    ctx.strokeStyle = '#121b24';
-    ctx.lineWidth = ring.width + 4;
+    ctx.strokeStyle = '#0c131a';
+    ctx.lineWidth = ring.width + 5;
     ctx.beginPath();
     ctx.arc(0, 0, ring.radius, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = ring.color;
+    const rGrad = ctx.createLinearGradient(-ring.radius, -ring.radius, ring.radius, ring.radius);
+    rGrad.addColorStop(0, ring.c1);
+    rGrad.addColorStop(0.5, ring.c2);
+    rGrad.addColorStop(1, ring.c1);
+    ctx.strokeStyle = rGrad;
     ctx.lineWidth = ring.width;
     ctx.beginPath();
     ctx.arc(0, 0, ring.radius, 0, Math.PI * 2);
     ctx.stroke();
 
-    // 12 radial ticks around ring
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-      ctx.strokeStyle = i === state.dialRings[rIdx] ? '#ffffff' : 'rgba(18, 12, 4, 0.55)';
-      ctx.lineWidth = i % 3 === 0 ? 2.2 : 1.2;
+      ctx.strokeStyle = i === state.dialRings[rIdx] ? '#ffffff' : 'rgba(18, 12, 4, 0.52)';
+      ctx.lineWidth = i % 3 === 0 ? 2.2 : 1.1;
       ctx.beginPath();
       ctx.moveTo(Math.cos(a) * (ring.radius - ring.width * 0.42), Math.sin(a) * (ring.radius - ring.width * 0.42));
       ctx.lineTo(Math.cos(a) * (ring.radius + ring.width * 0.42), Math.sin(a) * (ring.radius + ring.width * 0.42));
       ctx.stroke();
+
+      if (rIdx === 0 && i % 3 === 0 && i !== state.dialRings[0]) {
+        ctx.save();
+        ctx.translate(Math.cos(a) * ring.radius, Math.sin(a) * ring.radius);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.fillStyle = '#241808';
+        ctx.font = '900 10px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(i), 0, 0.5);
+        ctx.restore();
+      }
     }
 
-    // Active indicator dot at ring's current dial value (aligned to top when selected!)
-    const valAngle = (state.dialRings[rIdx] / 12) * Math.PI * 2 - Math.PI / 2;
+    const valA = (state.dialRings[rIdx] / 12) * Math.PI * 2 - Math.PI / 2;
     ctx.fillStyle = ring.marker;
     ctx.shadowColor = ring.marker;
-    ctx.shadowBlur = 8;
+    ctx.shadowBlur = 9;
     ctx.beginPath();
-    ctx.arc(Math.cos(valAngle) * ring.radius, Math.sin(valAngle) * ring.radius, 4.8, 0, Math.PI * 2);
+    ctx.arc(Math.cos(valA) * ring.radius, Math.sin(valA) * ring.radius, 4.9, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   });
 
-  // Central brass hub wheel with live dial readout
-  ctx.fillStyle = '#15202b';
+  // Central machined hub
+  const hub = ctx.createRadialGradient(-8, -8, 3, 0, 0, 30);
+  hub.addColorStop(0, '#2a3c4e');
+  hub.addColorStop(1, '#0e1720');
+  ctx.fillStyle = hub;
   ctx.beginPath();
   ctx.arc(0, 0, 29, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#e3be72';
+  ctx.strokeStyle = '#e8c474';
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  ctx.fillStyle = state.lock3Open ? '#33e3c6' : '#f4d99b';
+  ctx.fillStyle = state.lock3Open ? '#33e3c6' : '#f7dfa2';
   ctx.font = '800 13px Consolas, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -990,14 +1415,14 @@ function drawEscapeHatchAndDial(ctx, state) {
   );
   ctx.restore();
 
-  // Hatch title plate
-  drawRoundedRect(ctx, cx - 94, cy + r - 2, 188, 22, 4);
-  ctx.fillStyle = '#111b24';
+  // Hatch brass title plaque
+  drawRoundedRect(ctx, cx - 96, cy + r - 2, 192, 22, 4);
+  ctx.fillStyle = '#0f1922';
   ctx.fill();
-  ctx.strokeStyle = state.lock3Open ? '#33e3c6' : '#c99f54';
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = state.lock3Open ? '#33e3c6' : '#d4a95a';
+  ctx.lineWidth = 1.5;
   ctx.stroke();
-  ctx.fillStyle = state.lock3Open ? '#8af7e5' : '#f2d99f';
+  ctx.fillStyle = state.lock3Open ? '#95f9e9' : '#f5dea6';
   ctx.font = '800 10.5px Consolas, monospace';
   ctx.textAlign = 'center';
   ctx.fillText(
@@ -1015,43 +1440,65 @@ function drawSonarConsole(ctx, state) {
   const h = 154;
 
   ctx.save();
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-  ctx.fillRect(x + 5, y + 6, w, h);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+  ctx.fillRect(x + 6, y + 7, w, h);
 
   drawRoundedRect(ctx, x, y, w, h, 7);
-  ctx.fillStyle = '#172330';
+  const body = ctx.createLinearGradient(x, y, x + w, y + h);
+  body.addColorStop(0, '#223140');
+  body.addColorStop(1, '#111a24');
+  ctx.fillStyle = body;
   ctx.fill();
-  ctx.strokeStyle = state.fuseInstalled ? '#33e3c6' : '#4a6076';
+  ctx.strokeStyle = state.fuseInstalled ? '#33e3c6' : '#536b82';
   ctx.lineWidth = 2.2;
   ctx.stroke();
+  drawRivet(ctx, x + 9, y + 9, 2.2);
+  drawRivet(ctx, x + w - 9, y + 9, 2.2);
 
-  // Header
-  ctx.fillStyle = '#e5eef5';
+  ctx.fillStyle = '#ebf3fa';
   ctx.font = '800 11px Consolas, monospace';
   ctx.textAlign = 'left';
-  ctx.fillText('HYDROPHONE SONAR CRT', x + 12, y + 21);
+  ctx.fillText('HYDROPHONE SONAR CRT', x + 20, y + 21);
 
-  // CRT Radar Screen
-  const sx = x + 16;
-  const sy = y + 32;
-  const sw = 166;
-  const sh = 108;
-  drawRoundedRect(ctx, sx, sy, sw, sh, 6);
-  ctx.fillStyle = state.fuseInstalled ? '#061c1d' : '#0a1117';
+  // Recessed CRT Glass Monitor
+  const sx = x + 15;
+  const sy = y + 31;
+  const sw = 168;
+  const sh = 110;
+  drawRoundedRect(ctx, sx, sy, sw, sh, 7);
+  ctx.fillStyle = state.fuseInstalled ? '#051d1e' : '#091016';
   ctx.fill();
-  ctx.strokeStyle = '#364d61';
+  ctx.strokeStyle = '#3b5469';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  const rcx = sx + sw * 0.44;
-  const rcy = sy + sh * 0.5;
-  const rr = 44;
+  const rcx = sx + 60;
+  const rcy = sy + 52;
+  const rr = 41;
 
   if (state.fuseInstalled) {
-    // Active emerald sonar grid + rotating sweep + beacon lock on SECTOR 8!
-    ctx.strokeStyle = 'rgba(51, 227, 198, 0.28)';
+    // CRT phosphor radar wedge behind sweep arm
+    const sweepA = (state.ambientTime * 1.9) % (Math.PI * 2);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(rcx, rcy, rr, 0, Math.PI * 2);
+    ctx.clip();
+    for (let k = 0; k < 8; k++) {
+      const a0 = sweepA - k * 0.085;
+      const a1 = a0 - 0.095;
+      ctx.fillStyle = `rgba(51, 227, 198, ${(0.22 * (1 - k / 8)).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(rcx, rcy);
+      ctx.arc(rcx, rcy, rr, a1, a0);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Concentric range rings & crosshair
+    ctx.strokeStyle = 'rgba(51, 227, 198, 0.3)';
     ctx.lineWidth = 1;
-    for (const cr of [16, 30, 44]) {
+    for (const cr of [15, 28, 41]) {
       ctx.beginPath();
       ctx.arc(rcx, rcy, cr, 0, Math.PI * 2);
       ctx.stroke();
@@ -1063,72 +1510,93 @@ function drawSonarConsole(ctx, state) {
     ctx.lineTo(rcx, rcy + rr);
     ctx.stroke();
 
-    const sweepA = (state.ambientTime * 1.9) % (Math.PI * 2);
-    ctx.strokeStyle = '#33e3c6';
+    // Bright sweep ray
+    ctx.strokeStyle = '#6cf7e2';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(rcx, rcy);
     ctx.lineTo(rcx + Math.cos(sweepA) * rr, rcy + Math.sin(sweepA) * rr);
     ctx.stroke();
 
-    // Sector 8 bearing blip (8/12 = 240 deg from 12 o'clock)
+    // Sector 8 bearing blip (240 deg)
     const bA = (8 / 12) * Math.PI * 2 - Math.PI / 2;
     const pulse = 0.65 + 0.35 * Math.sin(state.ambientTime * 5);
-    ctx.fillStyle = `rgba(110, 255, 228, ${pulse.toFixed(2)})`;
+    ctx.fillStyle = `rgba(128, 255, 234, ${pulse.toFixed(2)})`;
     ctx.shadowColor = '#33e3c6';
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = 13;
     ctx.beginPath();
-    ctx.arc(rcx + Math.cos(bA) * 30, rcy + Math.sin(bA) * 30, 5.2, 0, Math.PI * 2);
+    ctx.arc(rcx + Math.cos(bA) * 29, rcy + Math.sin(bA) * 29, 5.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.shadowBlur = 0;
 
-    // Digital bearing readout inside CRT
-    ctx.fillStyle = '#8ef9e7';
+    // Live oscilloscope carrier wave strip at bottom-right of CRT
+    ctx.strokeStyle = 'rgba(72, 240, 214, 0.65)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    for (let wx = 0; wx <= 48; wx += 3) {
+      const wy = sy + 94 + Math.sin(wx * 0.45 + state.ambientTime * 7) * 5;
+      if (wx === 0) ctx.moveTo(sx + 112 + wx, wy);
+      else ctx.lineTo(sx + 112 + wx, wy);
+    }
+    ctx.stroke();
+
+    // Crisp Sector 8 readout
+    ctx.fillStyle = '#97faf0';
     ctx.font = '800 10px Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('MID ◉', sx + 136, sy + 42);
-    ctx.font = '900 28px Consolas, monospace';
+    ctx.fillText('MID ◉', sx + 136, sy + 36);
+    ctx.font = '900 30px Consolas, monospace';
     ctx.fillStyle = '#33e3c6';
-    ctx.fillText('8', sx + 136, sy + 74);
+    ctx.fillText('8', sx + 136, sy + 70);
   } else {
-    // Dead CRT static + warning
-    ctx.fillStyle = '#793b36';
+    ctx.fillStyle = '#8b413b';
     ctx.font = '800 12px Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('NO SIGNAL', sx + sw / 2, sy + 50);
-    ctx.fillStyle = '#c87e45';
+    ctx.fillText('NO SIGNAL', sx + sw / 2, sy + 49);
+    ctx.fillStyle = '#d4874b';
     ctx.font = '700 10px Consolas, monospace';
-    ctx.fillText('30A FUSE OPEN', sx + sw / 2, sy + 70);
+    ctx.fillText('30A FUSE OPEN', sx + sw / 2, sy + 69);
+  }
+
+  // Subtle CRT glass scanlines
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+  for (let ly = sy + 3; ly < sy + sh - 2; ly += 4) {
+    ctx.fillRect(sx + 2, ly, sw - 4, 1);
   }
 
   // Right Fuse Socket Bay
   const fx = x + 196;
-  const fy = y + 36;
+  const fy = y + 35;
   drawRoundedRect(ctx, fx, fy, 64, 102, 5);
-  ctx.fillStyle = '#0d151e';
+  ctx.fillStyle = '#0b131b';
   ctx.fill();
-  ctx.strokeStyle = state.fuseInstalled ? '#33e3c6' : '#c87e45';
+  ctx.strokeStyle = state.fuseInstalled ? '#33e3c6' : '#cf8344';
   ctx.lineWidth = 1.6;
   ctx.stroke();
 
-  ctx.fillStyle = '#c9d7e4';
+  ctx.fillStyle = '#d3e1ee';
   ctx.font = '700 9.5px Consolas, monospace';
   ctx.textAlign = 'center';
   ctx.fillText('30A BAY', fx + 32, fy + 16);
 
-  // Brass clips
-  ctx.fillStyle = '#a98140';
+  ctx.fillStyle = '#b48a46';
   ctx.fillRect(fx + 22, fy + 26, 20, 9);
   ctx.fillRect(fx + 22, fy + 76, 20, 9);
 
   if (state.fuseInstalled) {
-    ctx.fillStyle = '#d98845';
+    ctx.fillStyle = '#de8c47';
     ctx.fillRect(fx + 24, fy + 33, 16, 12);
     ctx.fillRect(fx + 24, fy + 66, 16, 12);
-    ctx.fillStyle = '#5ee8d4';
+    ctx.fillStyle = '#60ecd8';
     ctx.fillRect(fx + 26, fy + 45, 12, 21);
+    ctx.strokeStyle = '#ffe082';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(fx + 32, fy + 45);
+    ctx.lineTo(fx + 32, fy + 66);
+    ctx.stroke();
   } else {
-    ctx.strokeStyle = 'rgba(243, 154, 54, 0.55)';
+    ctx.strokeStyle = 'rgba(243, 154, 54, 0.58)';
     ctx.setLineDash([3, 3]);
     ctx.strokeRect(fx + 25, fy + 38, 14, 34);
     ctx.setLineDash([]);
@@ -1143,51 +1611,54 @@ function drawWallKeypad(ctx, state) {
   const h = 172;
 
   ctx.save();
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-  ctx.fillRect(x + 5, y + 6, w, h);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+  ctx.fillRect(x + 6, y + 7, w, h);
 
-  // Heavy steel wall chassis
+  // Heavy bolted brushed aluminum wall housing
   drawRoundedRect(ctx, x, y, w, h, 8);
   const body = ctx.createLinearGradient(x, y, x + w, y + h);
-  body.addColorStop(0, '#28384a');
+  body.addColorStop(0, '#2e4054');
   body.addColorStop(1, '#141f2b');
   ctx.fillStyle = body;
   ctx.fill();
-  ctx.strokeStyle = state.lock2Open ? '#33e3c6' : '#5b7288';
+  ctx.strokeStyle = state.lock2Open ? '#33e3c6' : '#637c94';
   ctx.lineWidth = 2.4;
   ctx.stroke();
 
-  // Header + Lock II LED
+  // Lock II LED jewel + heading
   ctx.fillStyle = state.lock2Open ? '#33e3c6' : '#e24c3b';
   ctx.shadowColor = ctx.fillStyle;
-  ctx.shadowBlur = 10;
+  ctx.shadowBlur = 11;
   ctx.beginPath();
-  ctx.arc(x + 18, y + 18, 5, 0, Math.PI * 2);
+  ctx.arc(x + 18, y + 18, 5.2, 0, Math.PI * 2);
   ctx.fill();
   ctx.shadowBlur = 0;
 
-  ctx.fillStyle = '#edf4fa';
+  ctx.fillStyle = '#eff6fc';
   ctx.font = '800 11px Consolas, monospace';
   ctx.textAlign = 'left';
   ctx.fillText(state.lock2Open ? 'LOCK II · CLEARED' : 'LOCK II · BALLAST KEYPAD', x + 30, y + 22);
 
-  // Backlit Amber/Teal LCD Readout
+  // Recessed glass-fronted amber/teal LCD
   drawRoundedRect(ctx, x + 14, y + 32, w - 28, 30, 4);
-  ctx.fillStyle = '#071116';
+  ctx.fillStyle = '#061015';
   ctx.fill();
-  ctx.strokeStyle = '#3c5366';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#3f586c';
+  ctx.lineWidth = 1.6;
   ctx.stroke();
 
   const shown = state.lock2Open
     ? '4 7 9 2'
     : state.keypadInput.padEnd(4, '_').split('').join(' ');
-  ctx.fillStyle = state.lock2Open ? '#33e3c6' : '#f39a36';
+  ctx.fillStyle = state.lock2Open ? '#33e3c6' : '#f5a13d';
+  ctx.shadowColor = ctx.fillStyle;
+  ctx.shadowBlur = 8;
   ctx.font = '900 18px Consolas, monospace';
   ctx.textAlign = 'center';
   ctx.fillText(shown, x + w / 2, y + 53);
+  ctx.shadowBlur = 0;
 
-  // 3x4 Tactile Metallic Button Grid right on the cabin wall!
+  // Sculpted 3x4 tactile beveled metallic keycaps
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', 'OK'];
   const gx0 = x + 18;
   const gy0 = y + 70;
@@ -1198,14 +1669,19 @@ function drawWallKeypad(ctx, state) {
     const row = Math.floor(idx / 3);
     const kx = gx0 + col * 69;
     const ky = gy0 + row * 24;
-    drawRoundedRect(ctx, kx, ky, bw, bh, 3);
-    ctx.fillStyle = k === 'OK' ? '#174d46' : k === 'C' ? '#4a2424' : '#314457';
+    // Keycap bottom shadow ledge
+    drawRoundedRect(ctx, kx, ky + 2, bw, bh, 3);
+    ctx.fillStyle = '#0a1017';
     ctx.fill();
-    ctx.strokeStyle = '#5a728a';
+
+    drawRoundedRect(ctx, kx, ky, bw, bh, 3);
+    ctx.fillStyle = k === 'OK' ? '#17524a' : k === 'C' ? '#522626' : '#354a5f';
+    ctx.fill();
+    ctx.strokeStyle = '#637c95';
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    ctx.fillStyle = '#e7f0f8';
+    ctx.fillStyle = '#eef5fc';
     ctx.font = '800 11px Consolas, monospace';
     ctx.textAlign = 'center';
     ctx.fillText(k, kx + bw / 2, ky + 14);
@@ -1213,61 +1689,100 @@ function drawWallKeypad(ctx, state) {
   ctx.restore();
 }
 
-function drawEngineerDeskAndLogbook(ctx) {
+function drawEngineerDeskAndLogbook(ctx, textures) {
   const x = 946;
   const y = 456;
   const w = 276;
   const h = 150;
 
   ctx.save();
-  // Desk metal top & front skirt
+  // Cast floor shadow under desk
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+  ctx.fillRect(x + 8, y + 48, w, h - 42);
+
+  // Heavy riveted iron desk top & angled front panel
   const deskTop = ctx.createLinearGradient(x, y + 36, x, y + h);
-  deskTop.addColorStop(0, '#304152');
-  deskTop.addColorStop(0.25, '#1d2936');
-  deskTop.addColorStop(1, '#0e161f');
+  deskTop.addColorStop(0, '#36495c');
+  deskTop.addColorStop(0.24, '#1f2d3b');
+  deskTop.addColorStop(1, '#0d151e');
   drawRoundedRect(ctx, x, y + 40, w, h - 40, 5);
   ctx.fillStyle = deskTop;
   ctx.fill();
-  ctx.strokeStyle = '#475e75';
+  ctx.strokeStyle = '#526a82';
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Warm gooseneck desk lamp pool
-  const lampGlow = ctx.createRadialGradient(x + 132, y + 78, 8, x + 132, y + 84, 128);
-  lampGlow.addColorStop(0, 'rgba(255, 198, 108, 0.34)');
-  lampGlow.addColorStop(0.6, 'rgba(243, 154, 54, 0.10)');
+  // Warm tungsten pool from articulated brass gooseneck lamp
+  const lampGlow = ctx.createRadialGradient(x + 128, y + 84, 8, x + 128, y + 84, 136);
+  lampGlow.addColorStop(0, 'rgba(255, 202, 108, 0.42)');
+  lampGlow.addColorStop(0.55, 'rgba(243, 154, 54, 0.14)');
   lampGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = lampGlow;
-  ctx.fillRect(x, y, w, h);
+  ctx.fillRect(x - 10, y - 10, w + 20, h + 18);
 
-  // Brass gooseneck lamp (right corner of desk)
-  ctx.strokeStyle = '#b48a46';
-  ctx.lineWidth = 4;
+  // Articulated Brass Banker's Lamp
+  ctx.fillStyle = '#6c4d22';
   ctx.beginPath();
-  ctx.moveTo(x + 240, y + 82);
-  ctx.quadraticCurveTo(x + 248, y + 18, x + 206, y + 30);
+  ctx.ellipse(x + 244, y + 86, 15, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#c89b4d';
+  ctx.lineWidth = 4.2;
+  ctx.beginPath();
+  ctx.moveTo(x + 244, y + 84);
+  ctx.quadraticCurveTo(x + 252, y + 18, x + 206, y + 30);
   ctx.stroke();
-  ctx.fillStyle = '#8b6428';
+  ctx.fillStyle = '#926b2d';
   ctx.beginPath();
-  ctx.ellipse(x + 202, y + 34, 18, 9, -0.35, 0, Math.PI * 2);
+  ctx.ellipse(x + 202, y + 34, 19, 9.5, -0.35, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#ffe59c';
+  ctx.fillStyle = '#fff0b3';
+  ctx.shadowColor = '#ffb84d';
+  ctx.shadowBlur = 12;
   ctx.beginPath();
-  ctx.arc(x + 196, y + 39, 5, 0, Math.PI * 2);
+  ctx.arc(x + 196, y + 39, 5.2, 0, Math.PI * 2);
   ctx.fill();
+  ctx.shadowBlur = 0;
 
-  // Open Waterproof Dive Logbook (left-center of desk)
-  const bx = x + 26;
-  const by = y + 54;
-  ctx.fillStyle = '#3b2c1a';
-  ctx.fillRect(bx - 5, by - 4, 162, 82);
-  ctx.fillStyle = '#e7ddc3';
+  // Enamel coffee mug on right side of desk
+  ctx.fillStyle = '#254252';
+  drawRoundedRect(ctx, x + 198, y + 96, 22, 24, 3);
+  ctx.fill();
+  ctx.strokeStyle = '#91b4c8';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x + 221, y + 108, 6, -Math.PI * 0.5, Math.PI * 0.5);
+  ctx.stroke();
+
+  // Brass divider calipers resting beside mug
+  ctx.strokeStyle = '#d4a652';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x + 232, y + 106);
+  ctx.lineTo(x + 250, y + 126);
+  ctx.moveTo(x + 232, y + 106);
+  ctx.lineTo(x + 260, y + 116);
+  ctx.stroke();
+
+  // Open Stitched Leather Dive Logbook (left-center of desk)
+  const bx = x + 24;
+  const by = y + 52;
+  ctx.fillStyle = '#382716';
+  drawRoundedRect(ctx, bx - 6, by - 5, 164, 84, 3);
+  ctx.fill();
+  ctx.fillStyle = '#ece2c8';
   ctx.fillRect(bx, by, 74, 74);
-  ctx.fillStyle = '#ded2b4';
+  ctx.fillStyle = '#dfd3b5';
   ctx.fillRect(bx + 78, by, 74, 74);
+  if (textures?.parchmentPattern) {
+    ctx.fillStyle = textures.parchmentPattern;
+    ctx.fillRect(bx, by, 152, 74);
+  }
+  // Center binding crease shadow
+  ctx.fillStyle = 'rgba(40, 26, 12, 0.35)';
+  ctx.fillRect(bx + 73, by, 6, 74);
 
-  // Handwritten lines & red clue underline inside logbook
-  ctx.fillStyle = '#2d3740';
+  ctx.fillStyle = '#222d36';
   ctx.font = '800 9px Consolas, monospace';
   ctx.textAlign = 'left';
   ctx.fillText('DIVE LOG', bx + 8, by + 16);
@@ -1284,18 +1799,44 @@ function drawEngineerDeskAndLogbook(ctx) {
     ctx.stroke();
   }
   ctx.strokeStyle = '#b43d2c';
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 2.2;
   ctx.beginPath();
-  ctx.moveTo(bx + 8, by + 41);
-  ctx.lineTo(bx + 58, by + 41);
+  ctx.moveTo(bx + 8, by + 40);
+  ctx.lineTo(bx + 60, by + 40);
   ctx.stroke();
 
-  // Label plate
-  ctx.fillStyle = '#d4c5a3';
+  ctx.fillStyle = '#dfd0af';
   ctx.font = '700 10px Consolas, monospace';
   ctx.textAlign = 'center';
   ctx.fillText("ENGINEER'S DIVE LOGBOOK", x + 104, y + 144);
   ctx.restore();
+}
+
+function drawAtmosphereAndParticles(ctx, state) {
+  const t = state.ambientTime;
+  // Floating golden dust motes drifting through the overhead tungsten light cone
+  for (const d of CABIN_DUST) {
+    const x = ((d.x + t * d.vx) % W + W) % W;
+    const y = ((d.y + t * d.vy) % 540 + 540) % 540;
+    const distCenter = Math.abs(x - 640);
+    const beamFactor = Math.max(0.15, 1 - distCenter / 460);
+    const alpha = beamFactor * (0.14 + 0.14 * Math.sin(t * 1.9 + d.phase));
+    ctx.fillStyle = `rgba(255, 224, 158, ${alpha.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(x, y, d.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Animated pressurized steam puffs from the left relief valve
+  for (const sp of state.steamParticles) {
+    const k = sp.age / sp.maxAge;
+    ctx.save();
+    ctx.fillStyle = `rgba(218, 240, 248, ${(0.38 * (1 - k)).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, sp.r * (1 + k * 2.1), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 function drawHotspotHighlights(ctx, state, hotspots) {
@@ -1309,7 +1850,7 @@ function drawHotspotHighlights(ctx, state, hotspots) {
     if (!isHover && !isFocus) continue;
 
     ctx.save();
-    ctx.strokeStyle = isHover ? 'rgba(243, 198, 108, 0.9)' : 'rgba(51, 227, 198, 0.9)';
+    ctx.strokeStyle = isHover ? 'rgba(246, 202, 112, 0.92)' : 'rgba(51, 227, 198, 0.92)';
     ctx.lineWidth = 2.6;
     ctx.shadowColor = ctx.strokeStyle;
     ctx.shadowBlur = 14;
@@ -1331,27 +1872,25 @@ function drawUvSpotlightOverlay(ctx, state) {
   const py = state.pointer.y;
 
   ctx.save();
-  // Subtle ambient ultraviolet wash + bright focused 365nm inspection cone
-  const cone = ctx.createRadialGradient(px, py, 16, px, py, 195);
-  cone.addColorStop(0, 'rgba(168, 114, 255, 0.34)');
-  cone.addColorStop(0.55, 'rgba(116, 66, 225, 0.16)');
+  const cone = ctx.createRadialGradient(px, py, 16, px, py, 198);
+  cone.addColorStop(0, 'rgba(174, 120, 255, 0.36)');
+  cone.addColorStop(0.55, 'rgba(116, 66, 225, 0.17)');
   cone.addColorStop(1, 'rgba(24, 14, 52, 0)');
   ctx.fillStyle = cone;
   ctx.beginPath();
-  ctx.arc(px, py, 195, 0, Math.PI * 2);
+  ctx.arc(px, py, 198, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.strokeStyle = 'rgba(196, 152, 255, 0.65)';
+  ctx.strokeStyle = 'rgba(202, 160, 255, 0.68)';
   ctx.lineWidth = 1.6;
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
-  ctx.arc(px, py, 102, 0, Math.PI * 2);
+  ctx.arc(px, py, 104, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 }
 
 function drawTransientEffects(ctx, state) {
-  // Click / unlock ripple pulses
   for (const p of state.pulseEffects) {
     const k = p.age / p.maxAge;
     ctx.save();
@@ -1364,15 +1903,14 @@ function drawTransientEffects(ctx, state) {
     ctx.restore();
   }
 
-  // Flying pickup arcs into bottom inventory dock
   for (const f of state.flyingPickups) {
     const k = f.progress;
     const ease = 1 - Math.pow(1 - k, 3);
     const x = f.startX + (f.targetX - f.startX) * ease;
     const y = f.startY + (f.targetY - f.startY) * ease - Math.sin(k * Math.PI) * 90;
     ctx.save();
-    ctx.fillStyle = '#f5cb75';
-    ctx.shadowColor = '#f5cb75';
+    ctx.fillStyle = '#f8d27c';
+    ctx.shadowColor = '#f8d27c';
     ctx.shadowBlur = 16;
     ctx.beginPath();
     ctx.arc(x, y, 10 * (1 - k * 0.35), 0, Math.PI * 2);
@@ -1381,27 +1919,30 @@ function drawTransientEffects(ctx, state) {
   }
 }
 
-export function renderCabinRoom(ctx, state, hotspots) {
+export function renderCabinRoom(ctx, state, hotspots, textures) {
   ctx.clearRect(0, 0, W, H);
-  drawHullArchitecture(ctx, state);
+  drawHullArchitecture(ctx, state, textures);
   drawCopperConduits(ctx, state);
+  drawSteamPipeAndValve(ctx, state);
   drawBowPorthole(ctx, state);
-  drawTrenchChart(ctx);
+  drawTrenchChart(ctx, state, textures);
   drawGaugeCluster(ctx, state);
   drawSpecimenLocker(ctx, state);
   drawDeckGrateAndKey(ctx, state);
   drawEscapeHatchAndDial(ctx, state);
   drawSonarConsole(ctx, state);
   drawWallKeypad(ctx, state);
-  drawEngineerDeskAndLogbook(ctx);
+  drawEngineerDeskAndLogbook(ctx, textures);
+  drawCeilingLampAndBeacon(ctx, state);
+  drawAtmosphereAndParticles(ctx, state);
   drawHotspotHighlights(ctx, state, hotspots);
   drawUvSpotlightOverlay(ctx, state);
   drawTransientEffects(ctx, state);
 
-  // Subtle theatrical vignette framing the single-room bathysphere
-  const vig = ctx.createRadialGradient(W / 2, H / 2, 340, W / 2, H / 2, 760);
+  // Subtle moody vignette framing the cylindrical bathysphere chamber
+  const vig = ctx.createRadialGradient(W / 2, H / 2, 330, W / 2, H / 2, 770);
   vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  vig.addColorStop(1, 'rgba(2, 6, 10, 0.56)');
+  vig.addColorStop(1, 'rgba(2, 5, 9, 0.58)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, W, H);
 }

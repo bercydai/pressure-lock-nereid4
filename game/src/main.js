@@ -12,6 +12,7 @@ import { pressKeypadDigit, stepDialRing, tryReleaseEscapeHatch } from './puzzles
 import { renderActivePanel, renderDialCanvasWidget } from './render-panels.js';
 import { renderCabinRoom } from './render-room.js';
 import { createInitialState } from './state.js';
+import { createSurfaceTextures } from './textures.js';
 import {
   queryHudElements,
   renderInventoryTray,
@@ -22,6 +23,7 @@ import {
 function bootstrapEscapeRoom() {
   const canvas = document.getElementById('room-canvas');
   const ctx = canvas.getContext('2d');
+  const textures = createSurfaceTextures(ctx);
   const hud = queryHudElements();
   const audio = createAudioEngine();
 
@@ -61,9 +63,9 @@ function bootstrapEscapeRoom() {
   }
 
   function updateHoverLabel(hotspot) {
-    if (!hotspot || state.escaped) {
+    if (!hotspot || state.escaped || state.activePanel) {
       hud.hoverLabel.classList.add('hidden');
-      canvas.style.cursor = 'default';
+      canvas.style.cursor = hotspot && !state.escaped ? 'pointer' : 'default';
       return;
     }
     canvas.style.cursor = 'pointer';
@@ -267,6 +269,25 @@ function bootstrapEscapeRoom() {
       state.hatchOpenProgress = Math.min(1, state.hatchOpenProgress + dt * 0.85);
     }
 
+    // 3D Specimen Locker hinged door swing
+    if (state.lock1Open && state.lockerDoorAngle < 1) {
+      state.lockerDoorAngle = Math.min(1, state.lockerDoorAngle + dt * 2.4);
+    }
+
+    // Steam relief valve wheel inertia & steam cloud particles
+    const vDiff = state.valveTargetAngle - state.valveAngle;
+    if (Math.abs(vDiff) > 0.005) {
+      state.valveAngle += vDiff * Math.min(1, dt * 7.5);
+    }
+    for (let i = state.steamParticles.length - 1; i >= 0; i--) {
+      const sp = state.steamParticles[i];
+      sp.age += dt;
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vx *= 0.96;
+      if (sp.age >= sp.maxAge) state.steamParticles.splice(i, 1);
+    }
+
     // Update flying pickups & click pulses
     for (let i = state.flyingPickups.length - 1; i >= 0; i--) {
       state.flyingPickups[i].progress += dt * 2.4;
@@ -290,7 +311,7 @@ function bootstrapEscapeRoom() {
 
     stepSimulation(dt);
     const hotspots = getRoomHotspots(state);
-    renderCabinRoom(ctx, state, hotspots);
+    renderCabinRoom(ctx, state, hotspots, textures);
 
     if (state.activePanel === 'dial') {
       const dialCanvas = document.getElementById('dial-widget-canvas');

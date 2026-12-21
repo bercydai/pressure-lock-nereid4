@@ -1,5 +1,6 @@
 // Interactive close-up panels for Pressure Lock: Nereid-4.
-// Renders docked keypad, 3-ring weighted brass rotary dial, Dive Logbook, Trench Chart, Dial Card, and Sonar view.
+// Renders tactile docked Keypad, draggable 3-Ring Brass Hatch Dial with live cabin cross-reference,
+// Dive Logbook, Trench Chart, Dial Calibration Card, and Sonar Readout.
 
 import {
   CHART_STATIONS,
@@ -16,68 +17,112 @@ export function renderDialCanvasWidget(canvas, state) {
   const cy = size / 2;
   ctx.clearRect(0, 0, size, size);
 
-  // Recessed steel dial housing
-  const bg = ctx.createRadialGradient(cx, cy, 24, cx, cy, 140);
-  bg.addColorStop(0, '#1e2e3d');
-  bg.addColorStop(1, '#091118');
-  ctx.fillStyle = bg;
+  // Heavy recessed cast-iron dial housing with specular rim
+  const housing = ctx.createRadialGradient(cx - 24, cy - 28, 18, cx, cy, 140);
+  housing.addColorStop(0, '#243647');
+  housing.addColorStop(0.7, '#111b25');
+  housing.addColorStop(1, '#070d13');
+  ctx.fillStyle = housing;
   ctx.beginPath();
   ctx.arc(cx, cy, 138, 0, Math.PI * 2);
   ctx.fill();
 
-  // Top fixed gold alignment chevron at 12 o'clock
-  ctx.fillStyle = '#f5cb75';
+  ctx.strokeStyle = '#536c82';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Outer fixed bezel ticks (36 fine notches)
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2 - Math.PI / 2;
+    ctx.strokeStyle = i % 3 === 0 ? 'rgba(235, 198, 120, 0.55)' : 'rgba(130, 160, 185, 0.2)';
+    ctx.lineWidth = i % 3 === 0 ? 1.8 : 1;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * 128, cy + Math.sin(a) * 128);
+    ctx.lineTo(cx + Math.cos(a) * 135, cy + Math.sin(a) * 135);
+    ctx.stroke();
+  }
+
+  // Top fixed luminous brass index arrow at 12 o'clock
+  ctx.save();
+  ctx.fillStyle = '#f8d27c';
+  ctx.shadowColor = 'rgba(248, 210, 124, 0.75)';
+  ctx.shadowBlur = 8;
   ctx.beginPath();
-  ctx.moveTo(cx, 16);
+  ctx.moveTo(cx, 17);
   ctx.lineTo(cx - 10, 2);
   ctx.lineTo(cx + 10, 2);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
 
   const rings = [
-    { name: 'OUTER', r: 112, w: 28, fill: '#b88b41', active: state.selectedDialRing === 0, accent: '#f3b24c' },
-    { name: 'MID', r: 80, w: 26, fill: '#967033', active: state.selectedDialRing === 1, accent: '#33e3c6' },
-    { name: 'INNER', r: 50, w: 23, fill: '#c69a50', active: state.selectedDialRing === 2, accent: '#ef5b4a' },
+    { r: 109, w: 28, light: '#d6ab5a', dark: '#7c5a22', active: state.selectedDialRing === 0, accent: '#f3b24c' },
+    { r: 78, w: 25, light: '#b78d42', dark: '#64471a', active: state.selectedDialRing === 1, accent: '#33e3c6' },
+    { r: 49, w: 22, light: '#ddb466', dark: '#805c25', active: state.selectedDialRing === 2, accent: '#ef5b4a' },
   ];
 
   rings.forEach((ring, idx) => {
     ctx.save();
     ctx.translate(cx, cy);
-    // Rotate ring smoothly so selected numeral lands at 12 o'clock
     ctx.rotate(-state.dialVisualAngles[idx]);
 
-    // Ring track & highlight
-    ctx.strokeStyle = ring.active ? '#f6d488' : '#2b1e0c';
-    ctx.lineWidth = ring.w + 4;
+    // Recessed cast shadow groove separating rings
+    ctx.strokeStyle = '#090f15';
+    ctx.lineWidth = ring.w + 5;
     ctx.beginPath();
     ctx.arc(0, 0, ring.r, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = ring.fill;
+    // Brushed metallic brass gradient stroke
+    const grad = ctx.createLinearGradient(-ring.r, -ring.r, ring.r, ring.r);
+    grad.addColorStop(0, ring.light);
+    grad.addColorStop(0.5, ring.dark);
+    grad.addColorStop(1, ring.light);
+    ctx.strokeStyle = grad;
     ctx.lineWidth = ring.w;
     ctx.beginPath();
     ctx.arc(0, 0, ring.r, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Engraved numerals 0..11 around the brass ring
+    // Crisp rim highlight on active selected ring
+    if (ring.active) {
+      ctx.strokeStyle = 'rgba(255, 232, 170, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, ring.r + ring.w / 2 - 1, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Knurled separator ticks + engraved numerals 0..11
     for (let n = 0; n < 12; n++) {
       const a = (n / 12) * Math.PI * 2 - Math.PI / 2;
+      const midA = a + Math.PI / 12;
+      ctx.strokeStyle = 'rgba(22, 14, 5, 0.42)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(midA) * (ring.r - ring.w * 0.44), Math.sin(midA) * (ring.r - ring.w * 0.44));
+      ctx.lineTo(Math.cos(midA) * (ring.r + ring.w * 0.44), Math.sin(midA) * (ring.r + ring.w * 0.44));
+      ctx.stroke();
+
       const nx = Math.cos(a) * ring.r;
       const ny = Math.sin(a) * ring.r;
-
       ctx.save();
       ctx.translate(nx, ny);
       ctx.rotate(a + Math.PI / 2);
       const isSelected = n === state.dialRings[idx];
-      ctx.fillStyle = isSelected ? '#0b141c' : '#241808';
       if (isSelected) {
         ctx.fillStyle = ring.accent;
+        ctx.shadowColor = ring.accent;
+        ctx.shadowBlur = 8;
         ctx.beginPath();
         ctx.arc(0, 0, 10, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#091018';
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#081018';
+      } else {
+        ctx.fillStyle = '#1f1507';
       }
-      ctx.font = isSelected ? '900 13px Consolas, monospace' : '700 11px Consolas, monospace';
+      ctx.font = isSelected ? '900 13px Consolas, monospace' : '800 11px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(n), 0, 0.5);
@@ -86,20 +131,73 @@ export function renderDialCanvasWidget(canvas, state) {
     ctx.restore();
   });
 
-  // Central hub showing current combination
-  ctx.fillStyle = '#111b25';
+  // Central machined hub with recessed bolts & combination readout
+  const hubGrad = ctx.createRadialGradient(cx - 8, cy - 8, 4, cx, cy, 31);
+  hubGrad.addColorStop(0, '#2a3c4e');
+  hubGrad.addColorStop(1, '#0d161f');
+  ctx.fillStyle = hubGrad;
   ctx.beginPath();
-  ctx.arc(cx, cy, 32, 0, Math.PI * 2);
+  ctx.arc(cx, cy, 31, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#e3be72';
+  ctx.strokeStyle = '#e5bf70';
   ctx.lineWidth = 2.4;
   ctx.stroke();
 
-  ctx.fillStyle = '#f5dc9f';
+  ctx.fillStyle = state.lock3Open ? '#33e3c6' : '#f7df9f';
   ctx.font = '800 13px Consolas, monospace';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`${state.dialRings[0]}·${state.dialRings[1]}·${state.dialRings[2]}`, cx, cy);
+}
+
+function attachDialDragInteraction(canvas, state, audio, onStateChange) {
+  let draggingRing = -1;
+  let lastAngle = 0;
+  let movedEnough = false;
+
+  function pointerMetrics(ev) {
+    const rect = canvas.getBoundingClientRect();
+    const x = ((ev.clientX - rect.left) / rect.width) * canvas.width - canvas.width / 2;
+    const y = ((ev.clientY - rect.top) / rect.height) * canvas.height - canvas.height / 2;
+    return { x, y, dist: Math.hypot(x, y), angle: Math.atan2(y, x) };
+  }
+
+  canvas.addEventListener('pointerdown', (ev) => {
+    const { dist, angle } = pointerMetrics(ev);
+    if (dist < 32 || dist > 130) return;
+    draggingRing = dist < 63 ? 2 : dist < 93 ? 1 : 0;
+    state.selectedDialRing = draggingRing;
+    lastAngle = angle;
+    movedEnough = false;
+    canvas.setPointerCapture(ev.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (ev) => {
+    if (draggingRing === -1) return;
+    const { angle } = pointerMetrics(ev);
+    let delta = angle - lastAngle;
+    while (delta > Math.PI) delta -= Math.PI * 2;
+    while (delta < -Math.PI) delta += Math.PI * 2;
+    const notchRad = Math.PI / 6; // 30 degrees per notch
+    if (Math.abs(delta) >= notchRad * 0.8) {
+      const steps = delta > 0 ? -1 : 1;
+      stepDialRing(state, draggingRing, steps, audio);
+      lastAngle = angle;
+      movedEnough = true;
+      onStateChange(true);
+    }
+  });
+
+  canvas.addEventListener('pointerup', (ev) => {
+    if (draggingRing === -1) return;
+    const { x } = pointerMetrics(ev);
+    const ring = draggingRing;
+    draggingRing = -1;
+    if (!movedEnough) {
+      stepDialRing(state, ring, x >= 0 ? 1 : -1, audio);
+      onStateChange(true);
+    }
+  });
 }
 
 export function renderActivePanel(elements, state, audio, hintMonitor, onStateChange) {
@@ -182,21 +280,9 @@ export function renderActivePanel(elements, state, audio, hintMonitor, onStateCh
     wrap.className = 'dial-canvas-wrap';
     const canvas = document.createElement('canvas');
     canvas.id = 'dial-widget-canvas';
-    canvas.width = 286;
-    canvas.height = 286;
-    canvas.addEventListener('click', (ev) => {
-      const rect = canvas.getBoundingClientRect();
-      const x = ((ev.clientX - rect.left) / rect.width) * canvas.width - 143;
-      const y = ((ev.clientY - rect.top) / rect.height) * canvas.height - 143;
-      const dist = Math.hypot(x, y);
-      let ringIdx = 0;
-      if (dist < 64) ringIdx = 2;
-      else if (dist < 95) ringIdx = 1;
-      else ringIdx = 0;
-      const delta = x >= 0 ? 1 : -1;
-      stepDialRing(state, ringIdx, delta, audio);
-      onStateChange(true);
-    });
+    canvas.width = 274;
+    canvas.height = 274;
+    attachDialDragInteraction(canvas, state, audio, onStateChange);
     wrap.appendChild(canvas);
     panelBody.appendChild(wrap);
     renderDialCanvasWidget(canvas, state);
@@ -252,6 +338,16 @@ export function renderActivePanel(elements, state, audio, hintMonitor, onStateCh
     }
     panelBody.appendChild(ctrlGrid);
 
+    // Live cabin cross-reference strip showing how room instruments answer the final lock
+    const refStrip = document.createElement('div');
+    refStrip.className = 'dial-ref-strip';
+    refStrip.innerHTML = `
+      <span>AZIM ◎ <strong>3</strong></span>
+      <span>SONAR ◉ <strong>${state.fuseInstalled ? '8' : '--'}</strong></span>
+      <span>BAR ● <strong>${Math.round(state.ballastBar)}</strong></span>
+    `;
+    panelBody.appendChild(refStrip);
+
     const releaseBtn = document.createElement('button');
     releaseBtn.type = 'button';
     releaseBtn.id = 'hatch-release-btn';
@@ -264,12 +360,6 @@ export function renderActivePanel(elements, state, audio, hintMonitor, onStateCh
       onStateChange(true);
     });
     panelBody.appendChild(releaseBtn);
-
-    const note = document.createElement('div');
-    note.className = 'panel-note';
-    note.textContent =
-      'Click left/right side of each brass ring, use steppers, or press ↑/↓ and ←/→ arrows. All three rings align with the top brass pointer.';
-    panelBody.appendChild(note);
     return;
   }
 
