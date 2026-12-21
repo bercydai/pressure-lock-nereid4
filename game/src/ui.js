@@ -123,7 +123,7 @@ export function renderInventoryTray(elements, state, onSlotSelect) {
 export function syncHudReadouts(elements, state, hintMonitor) {
   const bar = state.ballastBar.toFixed(1);
   elements.telemetryReadout.textContent = state.escaped
-    ? 'ASCENT POD LAUNCHED · HULL EQUALIZED'
+    ? 'ASCENT POD LAUNCHED · 5.0 BAR'
     : `DEPTH -3,480m · HULL ${bar} BAR`;
 
   elements.lockPill1.className = 'lock-pill ' + (state.lock1Open ? 'unlocked' : 'locked');

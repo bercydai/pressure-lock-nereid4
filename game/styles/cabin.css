@@ -77,6 +77,7 @@ body {
   display: flex;
   align-items: baseline;
   gap: 10px;
+  white-space: nowrap;
 }
 
 .vessel-tag {
@@ -88,6 +89,7 @@ body {
   border: 1px solid rgba(227, 190, 114, 0.45);
   border-radius: 3px;
   background: rgba(180, 138, 70, 0.14);
+  white-space: nowrap;
 }
 
 .game-title {
@@ -96,6 +98,7 @@ body {
   letter-spacing: 0.12em;
   color: #f3f7fa;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
 }
 
 .telemetry-readout {
@@ -105,12 +108,14 @@ body {
   letter-spacing: 0.06em;
   padding-left: 6px;
   border-left: 1px solid #2c4054;
+  white-space: nowrap;
 }
 
 .lock-status-bar {
   display: flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
 }
 
 .lock-pill {
