@@ -3,97 +3,97 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pressure Lock: Nereid-4 — Abyssal Escape Room</title>
+  <title>Pressure Lock: Nereid-4 — Abyssal Bathysphere Escape Room</title>
   <link rel="stylesheet" href="./styles/cabin.css">
 </head>
 <body>
   <div id="game-viewport" class="viewport">
     <main id="cabin-frame" class="cabin-frame" aria-label="Pressure Lock: Nereid-4 Escape Room">
+      <!-- Full-bleed 1280x800 single-room architectural canvas -->
+      <canvas id="room-canvas" width="1280" height="800" tabindex="0" aria-label="Single-room abyssal bathysphere cabin"></canvas>
+
+      <!-- Ultra-slim floating top narrative & lock telemetry overlay -->
       <header id="cabin-header" class="cabin-header">
         <div class="header-brand">
-          <span class="vessel-tag">BATHYSPHERE NEREID-4</span>
-          <h1 class="game-title">PRESSURE LOCK</h1>
-          <span id="telemetry-readout" class="telemetry-readout">DEPTH -3,480m · HULL 11.0 BAR</span>
+          <h1 class="game-title">Pressure Lock</h1>
+          <span id="telemetry-readout" class="telemetry-readout">NEREID-4 · -3,480m · 11.0 BAR</span>
         </div>
 
-        <div id="lock-status-bar" class="lock-status-bar" role="status" aria-live="polite">
-          <div id="lock-pill-1" class="lock-pill locked" title="Lock I: Brass Specimen Locker">
-            <span class="led"></span>
-            <span class="lock-name">LOCK I · KEY</span>
-          </div>
-          <div id="lock-pill-2" class="lock-pill locked" title="Lock II: Ballast Override Keypad">
-            <span class="led"></span>
-            <span class="lock-name">LOCK II · KEYPAD</span>
-          </div>
-          <div id="lock-pill-3" class="lock-pill locked" title="Lock III: 3-Ring Hatch Dial">
-            <span class="led"></span>
-            <span class="lock-name">LOCK III · DIAL</span>
-          </div>
+        <div class="header-narrative" aria-live="polite">
+          <div id="narrative-headline" class="narrative-headline">Three brass locks hold the airlock.</div>
+          <div id="narrative-sub" class="narrative-sub">Search the bilge, read the glass under ultraviolet, and balance the hull.</div>
         </div>
 
-        <div class="header-controls">
-          <button id="hint-btn" class="ctrl-btn hint-dormant" type="button" title="Surface comms activate only if you stall">
-            <span class="hint-dot"></span>
-            <span id="hint-btn-label">COMMS STANDBY</span>
-          </button>
-          <button id="audio-btn" class="ctrl-btn" type="button" aria-pressed="true" title="Toggle audio [M]">SFX ON</button>
-          <button id="reset-btn" class="ctrl-btn" type="button" title="Reset room">RESET</button>
+        <div class="header-right">
+          <div id="lock-status-bar" class="lock-status-bar" role="status">
+            <div id="lock-pill-1" class="lock-pill locked" title="Lock I: Brass Gear Locker">
+              <span class="led"></span><span>I · LOCKER</span>
+            </div>
+            <div id="lock-pill-2" class="lock-pill locked" title="Lock II: Ballast Override Keypad">
+              <span class="led"></span><span>II · KEYPAD</span>
+            </div>
+            <div id="lock-pill-3" class="lock-pill locked" title="Lock III: 3-Ring Airlock Dial">
+              <span class="led"></span><span>III · DIAL</span>
+            </div>
+          </div>
+          <div class="header-controls">
+            <button id="hint-btn" class="ctrl-btn hint-dormant" type="button" title="Surface hydrophone comms unlock only if you stall">
+              <span class="hint-dot"></span>
+              <span id="hint-btn-label">RADIO</span>
+            </button>
+            <button id="audio-btn" class="ctrl-btn" type="button" aria-pressed="true" title="Toggle audio [M]">SFX</button>
+            <button id="reset-btn" class="ctrl-btn" type="button" title="Reset cabin">↻</button>
+          </div>
         </div>
       </header>
 
-      <section id="stage-shell" class="stage-shell">
-        <canvas id="room-canvas" width="1280" height="640" tabindex="0" aria-label="Single-room bathysphere cabin scene"></canvas>
+      <div id="hover-label" class="hover-label hidden" aria-hidden="true"></div>
 
-        <div id="hover-label" class="hover-label hidden" aria-hidden="true"></div>
-
-        <aside id="panel-drawer" class="panel-drawer hidden" aria-label="Instrument close-up">
-          <div class="panel-header">
-            <div class="panel-title-group">
-              <span id="panel-kicker" class="panel-kicker">INSTRUMENT</span>
-              <h2 id="panel-title" class="panel-title">Inspection</h2>
-            </div>
-            <button id="panel-close-btn" class="panel-close-btn" type="button" title="Close [Esc]">✕</button>
+      <!-- Sculpted floating close-up mechanism drawer -->
+      <aside id="panel-drawer" class="panel-drawer hidden" aria-label="Instrument close-up">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <span id="panel-kicker" class="panel-kicker">INSTRUMENT</span>
+            <h2 id="panel-title" class="panel-title">Inspection</h2>
           </div>
-          <div id="panel-body" class="panel-body"></div>
-        </aside>
-
-        <div id="hint-toast" class="hint-toast hidden" role="status" aria-live="polite">
-          <div class="hint-toast-kicker">R/V PELAGIC · HYDROPHONE COMMS</div>
-          <p id="hint-toast-text" class="hint-toast-text"></p>
+          <button id="panel-close-btn" class="panel-close-btn" type="button" title="Step back [Esc]">Esc ✕</button>
         </div>
+        <div id="panel-body" class="panel-body"></div>
+      </aside>
 
-        <div id="escape-overlay" class="escape-overlay hidden" role="dialog" aria-label="Escape complete">
-          <div class="escape-card">
-            <div class="escape-kicker">HATCH BREACHED · ASCENT POD ENGAGED</div>
-            <h2 class="escape-heading">ESCAPED NEREID-4</h2>
-            <p class="escape-copy">
-              All three pressure locks cleared in sequence. Ballast equalized at 5.0 BAR and the hydrostatic hatch disengaged at 3,480 meters.
-            </p>
-            <div id="escape-stats" class="escape-stats"></div>
-            <button id="play-again-btn" class="escape-btn" type="button">PLAY AGAIN</button>
-          </div>
+      <!-- Stall-gated surface radio hint toast -->
+      <div id="hint-toast" class="hint-toast hidden" role="status" aria-live="polite">
+        <div class="hint-toast-kicker">R/V PELAGIC · HYDROPHONE COMMS</div>
+        <p id="hint-toast-text" class="hint-toast-text"></p>
+      </div>
+
+      <!-- Atmospheric escape victory overlay (docked left so open sunlit airlock shines!) -->
+      <div id="escape-overlay" class="escape-overlay hidden" role="dialog" aria-label="Escape complete">
+        <div class="escape-card">
+          <div class="escape-kicker">◆ BATHYSPHERE NEREID-4 · -3,480m</div>
+          <h2 class="escape-heading">Surface Light</h2>
+          <p class="escape-copy">
+            The brass wheel turns home and the armored airlock swings wide. Ballast holds steady at 5.0 BAR; the ascent ladder rises into bright turquoise water.
+          </p>
+          <div id="escape-stats" class="escape-stats"></div>
+          <button id="play-again-btn" class="escape-btn" type="button">PLAY AGAIN</button>
         </div>
-      </section>
+      </div>
 
-      <footer id="inventory-dock" class="inventory-dock" aria-label="Recovered equipment inventory">
+      <!-- Floating atmospheric action caption pill -->
+      <div id="caption-pill" class="caption-pill" role="status" aria-live="polite">
+        <span id="action-feed" class="action-feed">Hull sealed at -3,480m. Read the Dive Logbook on the desk or pry the loose bilge grate.</span>
+        <span id="timer-readout" class="timer-readout">00:00</span>
+      </div>
+
+      <!-- Compact centered floating brass & dark-glass equipment satchel -->
+      <footer id="inventory-dock" class="inventory-dock" aria-label="Recovered equipment satchel">
         <div class="inv-header-col">
-          <span class="inv-kicker">INVENTORY</span>
+          <span class="inv-kicker">SATCHEL</span>
           <span id="inv-count" class="inv-count">0 / 4</span>
           <span class="inv-keys-tip">KEYS 1–4</span>
         </div>
-
         <div id="inventory-slots" class="inventory-slots" role="list"></div>
-
-        <div class="action-feed-box">
-          <div class="feed-meta">
-            <span class="feed-kicker">CABIN LOG</span>
-            <span id="timer-readout" class="timer-readout">00:00</span>
-          </div>
-          <p id="action-feed" class="action-feed">
-            Hull sealed at -3,480m. Inspect the cabin desk, gauges, and bolted locker to begin the lock sequence.
-          </p>
-          <div class="controls-legend">Click / Tab+Enter: Inspect &amp; Use · 1–4: Equip · Esc: Close Panel · M: Audio</div>
-        </div>
       </footer>
     </main>
   </div>

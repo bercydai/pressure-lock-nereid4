@@ -57,6 +57,8 @@ export function formatClock(seconds) {
 export function queryHudElements() {
   return {
     telemetryReadout: document.getElementById('telemetry-readout'),
+    narrativeHeadline: document.getElementById('narrative-headline'),
+    narrativeSub: document.getElementById('narrative-sub'),
     lockPill1: document.getElementById('lock-pill-1'),
     lockPill2: document.getElementById('lock-pill-2'),
     lockPill3: document.getElementById('lock-pill-3'),
@@ -77,6 +79,7 @@ export function queryHudElements() {
     playAgainBtn: document.getElementById('play-again-btn'),
     invCount: document.getElementById('inv-count'),
     inventorySlots: document.getElementById('inventory-slots'),
+    captionPill: document.getElementById('caption-pill'),
     actionFeed: document.getElementById('action-feed'),
     timerReadout: document.getElementById('timer-readout'),
   };
@@ -120,11 +123,50 @@ export function renderInventoryTray(elements, state, onSlotSelect) {
   }
 }
 
+function getDynamicNarrative(state) {
+  if (state.escaped) {
+    return {
+      head: 'Surface light.',
+      sub: 'All three bolts retracted — ascent ladder cleared at 5.0 BAR.',
+    };
+  }
+  if (state.lock1Open && state.lock2Open) {
+    return {
+      head: state.fuseInstalled
+        ? 'Two bolts clear. Turn the brass wheel.'
+        : 'Ballast equalized at 5.0 BAR. Restore the sonar.',
+      sub: state.fuseInstalled
+        ? 'Azimuth 3, Sonar Sector 8, Ballast 5 — align all three rings on the airlock.'
+        : 'Seat the 30A copper fuse into the dark sonar console to lock the middle ring.',
+    };
+  }
+  if (state.lock1Open) {
+    return {
+      head: state.uvCodeDiscovered
+        ? 'The dome glass keeps the code.'
+        : 'Ultraviolet reveals what the glass hides.',
+      sub: state.uvCodeDiscovered
+        ? 'Translate ◆ ▲ ■ ● from the Trench Chart and enter it on the Ballast Keypad.'
+        : 'Sweep the 365nm UV torch across the observation dome to read the phosphor glyphs.',
+    };
+  }
+  return {
+    head: 'Three brass locks hold the airlock.',
+    sub: state.keyTaken
+      ? 'Brass key in hand — unlatch the padlocked gear locker on the left bulkhead.'
+      : 'Search beneath the loose bilge grate, read the logbook, and balance the hull.',
+  };
+}
+
 export function syncHudReadouts(elements, state, hintMonitor) {
   const bar = state.ballastBar.toFixed(1);
   elements.telemetryReadout.textContent = state.escaped
-    ? 'ASCENT POD LAUNCHED · 5.0 BAR'
-    : `DEPTH -3,480m · HULL ${bar} BAR`;
+    ? 'NEREID-4 · AIRLOCK BREACHED · 5.0 BAR'
+    : `NEREID-4 · -3,480m · ${bar} BAR`;
+
+  const narr = getDynamicNarrative(state);
+  if (elements.narrativeHeadline) elements.narrativeHeadline.textContent = narr.head;
+  if (elements.narrativeSub) elements.narrativeSub.textContent = narr.sub;
 
   elements.lockPill1.className = 'lock-pill ' + (state.lock1Open ? 'unlocked' : 'locked');
   elements.lockPill2.className = 'lock-pill ' + (state.lock2Open ? 'unlocked' : 'locked');
@@ -136,10 +178,10 @@ export function syncHudReadouts(elements, state, hintMonitor) {
   // Stall-gated radio hint button
   if (hintMonitor.isStalled && !state.escaped) {
     elements.hintBtn.className = 'ctrl-btn hint-ready';
-    elements.hintBtnLabel.textContent = 'COMMS HINT [H]';
+    elements.hintBtnLabel.textContent = 'HINT [H]';
   } else {
     elements.hintBtn.className = 'ctrl-btn hint-dormant';
-    elements.hintBtnLabel.textContent = 'COMMS STANDBY';
+    elements.hintBtnLabel.textContent = 'RADIO';
   }
 
   if (hintMonitor.activeToastText) {
@@ -149,12 +191,13 @@ export function syncHudReadouts(elements, state, hintMonitor) {
     elements.hintToast.classList.add('hidden');
   }
 
-  elements.audioBtn.textContent = state.audioMuted ? 'SFX OFF' : 'SFX ON';
+  elements.audioBtn.textContent = state.audioMuted ? 'MUTE' : 'SFX';
   elements.audioBtn.setAttribute('aria-pressed', String(!state.audioMuted));
 
-  // Escape completion overlay
+  // Escape completion overlay (hide caption pill so victory screen is ultra-clean)
   if (state.escaped && state.hatchOpenProgress > 0.72) {
     elements.escapeOverlay.classList.remove('hidden');
+    if (elements.captionPill) elements.captionPill.classList.add('hidden');
     elements.escapeStats.innerHTML = `
       <div class="escape-stat-box"><span class="escape-stat-val">${formatClock(state.elapsedSec)}</span><span class="escape-stat-lbl">TIME</span></div>
       <div class="escape-stat-box"><span class="escape-stat-val">${state.moves}</span><span class="escape-stat-lbl">ACTIONS</span></div>
@@ -162,6 +205,7 @@ export function syncHudReadouts(elements, state, hintMonitor) {
     `;
   } else {
     elements.escapeOverlay.classList.add('hidden');
+    if (elements.captionPill) elements.captionPill.classList.remove('hidden');
   }
 }
 

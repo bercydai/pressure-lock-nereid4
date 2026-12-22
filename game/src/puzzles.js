@@ -41,10 +41,10 @@ export function tryUnlockSpecimenLocker(state, audio, hintMonitor) {
   state.moves += 1;
   hintMonitor.recordProgress(state.elapsedSec);
   audio.playBrassUnlock();
-  triggerPulse(state, 198, 424, '#33e3c6');
+  triggerPulse(state, 244, 493, '#3de8cb');
   return {
     ok: true,
-    message: 'Lock I disengaged! Specimen Locker swung open — inspect inside for emergency tools.',
+    message: 'Lock I disengaged! Gear Locker swung open — inspect inside for emergency tools.',
   };
 }
 
@@ -86,8 +86,8 @@ export function submitKeypadCode(state, audio, hintMonitor) {
     state.ballastSurgeTimer = 2.6;
     hintMonitor.recordProgress(state.elapsedSec);
     audio.playHydraulicEqualize();
-    triggerPulse(state, 1085, 345, '#33e3c6');
-    triggerPulse(state, 272, 265, '#33e3c6');
+    triggerPulse(state, 865, 374, '#3de8cb');
+    triggerPulse(state, 304, 314, '#3de8cb');
     state.actionText =
       'Lock II cleared (4792)! Ballast tanks vented — Hull Gauge II equalized to 5.0 BAR.';
     return { changed: true, unlocked: true };
@@ -115,7 +115,7 @@ export function tryInstallSonarFuse(state, audio, hintMonitor) {
     hintMonitor.recordProgress(state.elapsedSec);
     audio.playFuseSnap();
     audio.playSonarPing();
-    triggerPulse(state, 1082, 165, '#33e3c6');
+    triggerPulse(state, 865, 188, '#3de8cb');
     state.actionText =
       '30A Copper Fuse seated! Sonar CRT powered up — hydrophone beacon locked on SECTOR 8.';
     return { ok: true, newlyInstalled: true };
@@ -171,8 +171,8 @@ export function tryReleaseEscapeHatch(state, audio, hintMonitor) {
   state.activePanel = null;
   hintMonitor.recordProgress(state.elapsedSec);
   audio.playHatchBreach();
-  triggerPulse(state, 640, 456, '#33e3c6');
+  triggerPulse(state, 1053, 378, '#3de8cb');
   state.actionText =
-    'LOCK III DISENGAGED (3–8–5)! Bulkhead hatch breached — emergency ascent pod engaged!';
+    'LOCK III DISENGAGED (3–8–5)! Armored airlock breached — ascent ladder into surface light!';
   return { ok: true, message: state.actionText };
 }

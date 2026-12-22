@@ -152,6 +152,14 @@ export function createAudioEngine() {
       playNoiseBurst(0.55, 1950, 0.24);
       playTone(340, 140, 0.2, 'triangle', 0.16);
     },
+    playHelmetClang() {
+      playTone(410, 392, 0.42, 'sine', 0.22);
+      playTone(845, 810, 0.24, 'triangle', 0.12, 0.01);
+    },
+    playLampClick() {
+      playNoiseBurst(0.035, 2900, 0.16);
+      playTone(760, 480, 0.04, 'square', 0.1);
+    },
     playHatchBreach() {
       playNoiseBurst(0.45, 620, 0.34);
       playTone(180, 88, 0.38, 'sawtooth', 0.24);

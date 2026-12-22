@@ -274,10 +274,16 @@ function bootstrapEscapeRoom() {
       state.lockerDoorAngle = Math.min(1, state.lockerDoorAngle + dt * 2.4);
     }
 
-    // Steam relief valve wheel inertia & steam cloud particles
+    // Steam relief valve wheel inertia, helmet wobble, specimen pulse & steam particles
     const vDiff = state.valveTargetAngle - state.valveAngle;
     if (Math.abs(vDiff) > 0.005) {
       state.valveAngle += vDiff * Math.min(1, dt * 7.5);
+    }
+    if (state.helmetWobble > 0) {
+      state.helmetWobble = Math.max(0, state.helmetWobble - dt * 2.2);
+    }
+    if (state.specimenPulse > 0) {
+      state.specimenPulse = Math.max(0, state.specimenPulse - dt * 1.4);
     }
     for (let i = state.steamParticles.length - 1; i >= 0; i--) {
       const sp = state.steamParticles[i];

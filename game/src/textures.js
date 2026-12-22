@@ -1,5 +1,5 @@
-// Procedural offscreen surface textures for Pressure Lock: Nereid-4.
-// Generates cached brushed-steel, oxidized-brass, and fibrous-parchment patterns with zero image files.
+// Procedural offscreen surface textures for Pressure Lock: Nereid-4 (V3).
+// Builds cached brushed-iron hull patina, dark oak woodgrain, and aged nautical parchment with zero external files.
 
 function seededNoise(seed) {
   let s = seed >>> 0;
@@ -11,40 +11,60 @@ function seededNoise(seed) {
 
 function createBrushedSteelCanvas() {
   const c = document.createElement('canvas');
-  c.width = 160;
-  c.height = 160;
+  c.width = 180;
+  c.height = 180;
   const ctx = c.getContext('2d');
   const rand = seededNoise(1947);
 
-  ctx.fillStyle = 'rgba(0,0,0,0)';
-  ctx.fillRect(0, 0, 160, 160);
-
-  // Subtle horizontal brushed-steel grain & micro-scratches
-  for (let i = 0; i < 420; i++) {
-    const x = rand() * 160;
-    const y = rand() * 160;
-    const len = 8 + rand() * 44;
-    const bright = rand() > 0.45;
+  for (let i = 0; i < 480; i++) {
+    const x = rand() * 180;
+    const y = rand() * 180;
+    const len = 10 + rand() * 48;
+    const bright = rand() > 0.46;
     ctx.strokeStyle = bright
-      ? `rgba(175, 205, 228, ${(0.015 + rand() * 0.03).toFixed(3)})`
-      : `rgba(4, 8, 12, ${(0.03 + rand() * 0.05).toFixed(3)})`;
-    ctx.lineWidth = 0.8 + rand() * 0.7;
+      ? `rgba(182, 212, 232, ${(0.014 + rand() * 0.028).toFixed(3)})`
+      : `rgba(3, 7, 11, ${(0.035 + rand() * 0.055).toFixed(3)})`;
+    ctx.lineWidth = 0.8 + rand() * 0.8;
     ctx.beginPath();
     ctx.moveTo(x, y);
-    ctx.lineTo(x + len, y + (rand() - 0.5) * 1.4);
+    ctx.lineTo(x + len, y + (rand() - 0.5) * 1.5);
     ctx.stroke();
   }
 
-  // Subtle vertical condensation drip marks & patina specks
-  for (let i = 0; i < 28; i++) {
-    const x = rand() * 160;
-    const y = rand() * 110;
-    const h = 14 + rand() * 45;
-    ctx.strokeStyle = `rgba(8, 16, 22, ${(0.04 + rand() * 0.05).toFixed(3)})`;
-    ctx.lineWidth = 1.4;
+  // Vertical salt-condensation drip trails & faint iron oxide flecks
+  for (let i = 0; i < 36; i++) {
+    const x = rand() * 180;
+    const y = rand() * 120;
+    const h = 16 + rand() * 54;
+    ctx.strokeStyle =
+      rand() > 0.72
+        ? `rgba(116, 62, 28, ${(0.03 + rand() * 0.045).toFixed(3)})`
+        : `rgba(5, 12, 18, ${(0.04 + rand() * 0.055).toFixed(3)})`;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(x, y + h);
+    ctx.stroke();
+  }
+  return c;
+}
+
+function createDarkOakWoodCanvas() {
+  const c = document.createElement('canvas');
+  c.width = 160;
+  c.height = 96;
+  const ctx = c.getContext('2d');
+  const rand = seededNoise(4021);
+
+  for (let y = 0; y < 96; y += 2) {
+    ctx.strokeStyle =
+      y % 4 === 0
+        ? `rgba(26, 14, 6, ${(0.12 + rand() * 0.14).toFixed(3)})`
+        : `rgba(138, 92, 46, ${(0.06 + rand() * 0.09).toFixed(3)})`;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(50, y + (rand() - 0.5) * 3, 110, y + (rand() - 0.5) * 3, 160, y);
     ctx.stroke();
   }
   return c;
@@ -57,18 +77,17 @@ function createParchmentCanvas() {
   const ctx = c.getContext('2d');
   const rand = seededNoise(8813);
 
-  for (let i = 0; i < 360; i++) {
+  for (let i = 0; i < 380; i++) {
     const x = rand() * 128;
     const y = rand() * 128;
-    const r = 0.6 + rand() * 1.6;
+    const r = 0.6 + rand() * 1.7;
     ctx.fillStyle =
       rand() > 0.5
-        ? `rgba(110, 82, 42, ${(0.03 + rand() * 0.05).toFixed(3)})`
+        ? `rgba(110, 82, 42, ${(0.035 + rand() * 0.055).toFixed(3)})`
         : `rgba(255, 246, 224, ${(0.03 + rand() * 0.05).toFixed(3)})`;
     ctx.fillRect(x, y, r, r);
   }
-  // Subtle salt-water ring stain
-  ctx.strokeStyle = 'rgba(120, 88, 45, 0.09)';
+  ctx.strokeStyle = 'rgba(120, 88, 45, 0.10)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(92, 86, 26, 0, Math.PI * 2);
@@ -77,10 +96,9 @@ function createParchmentCanvas() {
 }
 
 export function createSurfaceTextures(mainCtx) {
-  const steelCanvas = createBrushedSteelCanvas();
-  const parchmentCanvas = createParchmentCanvas();
   return {
-    steelPattern: mainCtx.createPattern(steelCanvas, 'repeat'),
-    parchmentPattern: mainCtx.createPattern(parchmentCanvas, 'repeat'),
+    steelPattern: mainCtx.createPattern(createBrushedSteelCanvas(), 'repeat'),
+    woodPattern: mainCtx.createPattern(createDarkOakWoodCanvas(), 'repeat'),
+    parchmentPattern: mainCtx.createPattern(createParchmentCanvas(), 'repeat'),
   };
 }

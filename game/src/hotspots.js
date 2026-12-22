@@ -1,8 +1,7 @@
-// Single-room hotspot definitions, hit-testing, and item/object interaction routing.
+// Single-room interactive hotspot geometry and dispatch for Pressure Lock: Nereid-4 (V3, 1280x800).
 
 import {
   addItemToInventory,
-  hasItem,
   isUvBeamActive,
   triggerPulse,
 } from './state.js';
@@ -17,131 +16,167 @@ export function getRoomHotspots(state) {
       id: 'steam_valve',
       label: state.steamVented
         ? 'Steam Relief Valve (Vented)'
-        : 'Brass Steam Relief Valve',
+        : 'Red Cast-Iron Steam Valve',
       kind: 'circle',
-      cx: 41,
-      cy: 274,
-      r: 26,
+      cx: 65,
+      cy: 340,
+      r: 28,
+      panelSide: 'right',
+    },
+    {
+      id: 'diving_helmet',
+      label: 'Mark-V Brass Diving Helmet',
+      kind: 'circle',
+      cx: 66,
+      cy: 534,
+      r: 44,
       panelSide: 'right',
     },
     {
       id: 'trench_chart',
-      label: 'Trench Depth Chart (Clue)',
+      label: 'Hadal Trench Depth Chart (Clue)',
       kind: 'rect',
-      x: 56,
-      y: 60,
-      w: 244,
-      h: 142,
-      cx: 178,
-      cy: 131,
+      x: 142,
+      y: 102,
+      w: 218,
+      h: 144,
+      cx: 251,
+      cy: 174,
       panelSide: 'right',
     },
     {
       id: 'gauge_cluster',
       label: state.lock2Open
-        ? 'Hull Gauges (Azimuth 3 · Ballast 5 BAR)'
-        : 'Hull Gauges (Azimuth 3 · Ballast 11 BAR)',
+        ? 'Hull Brass Gauges (Azimuth 3 · Ballast 5 BAR)'
+        : 'Hull Brass Gauges (Azimuth 3 · Ballast 11 BAR)',
       kind: 'rect',
-      x: 60,
-      y: 224,
-      w: 240,
-      h: 106,
-      cx: 180,
-      cy: 277,
+      x: 146,
+      y: 266,
+      w: 208,
+      h: 108,
+      cx: 250,
+      cy: 320,
       panelSide: 'right',
     },
     {
       id: 'specimen_locker',
       label: state.lock1Open
         ? (!state.uvTorchTaken || !state.fuseTaken || !state.cardTaken
-            ? 'Specimen Locker — Collect Gear'
-            : 'Specimen Locker (Unlocked)')
-        : 'LOCK I · Brass Specimen Locker',
+            ? 'Gear Locker — Collect Emergency Tools'
+            : 'Gear Locker (Unlocked)')
+        : 'LOCK I · Brass-Padlocked Gear Locker',
       kind: 'rect',
-      x: 72,
-      y: 348,
-      w: 226,
-      h: 174,
-      cx: 185,
-      cy: 435,
+      x: 148,
+      y: 388,
+      w: 192,
+      h: 210,
+      cx: 244,
+      cy: 493,
       panelSide: 'right',
     },
     {
       id: 'deck_grate',
       label: state.keyTaken
-        ? 'Deck Steam Grate (Empty)'
+        ? 'Bilge Floor Grate (Empty)'
         : state.grateOpened
           ? 'Gleaming Brass Key — Pick Up'
-          : 'Loose Deck Grate',
+          : 'Loose Bilge Grate',
       kind: 'rect',
-      x: 68,
-      y: 534,
-      w: 244,
-      h: 84,
-      cx: 190,
-      cy: 576,
+      x: 132,
+      y: 616,
+      w: 156,
+      h: 68,
+      cx: 210,
+      cy: 650,
       panelSide: 'right',
     },
     {
       id: 'bow_porthole',
       label: isUvBeamActive(state)
-        ? 'Bow Porthole — Phosphor Glyphs Lit'
-        : 'Bow Porthole (-3,480m Trench)',
+        ? 'Observation Dome — Phosphor Glyphs Lit'
+        : 'Abyssal Observation Dome (-3,480m)',
       kind: 'circle',
-      cx: 640,
-      cy: 174,
-      r: 132,
+      cx: 578,
+      cy: 242,
+      r: 134,
       panelSide: 'right',
     },
     {
-      id: 'escape_hatch',
-      label: state.lock3Open
-        ? 'Escape Hatch (Breached)'
-        : 'LOCK III · 3-Ring Brass Hatch Dial',
-      kind: 'circle',
-      cx: 640,
-      cy: 468,
-      r: 146,
+      id: 'specimen_jar',
+      label: 'Bioluminescent Benthic Specimen Jar',
+      kind: 'rect',
+      x: 412,
+      y: 392,
+      w: 50,
+      h: 64,
+      cx: 437,
+      cy: 424,
+      panelSide: 'right',
+    },
+    {
+      id: 'dive_logbook',
+      label: "Chief Engineer's Dive Logbook",
+      kind: 'rect',
+      x: 476,
+      y: 414,
+      w: 168,
+      h: 64,
+      cx: 560,
+      cy: 446,
+      panelSide: 'right',
+    },
+    {
+      id: 'desk_lamp',
+      label: state.deskLampLit ? 'Brass Banker Lamp (On)' : 'Brass Banker Lamp (Off)',
+      kind: 'rect',
+      x: 658,
+      y: 374,
+      w: 84,
+      h: 88,
+      cx: 700,
+      cy: 418,
       panelSide: 'left',
     },
     {
       id: 'sonar_console',
       label: state.fuseInstalled
-        ? 'Sonar Oscilloscope (Locked Sector 8)'
-        : 'Sonar Console (30A Fuse Missing)',
+        ? 'Hydrophone Sonar CRT (Sector 8)'
+        : 'Hydrophone Sonar CRT (30A Fuse Missing)',
       kind: 'rect',
-      x: 944,
-      y: 66,
-      w: 278,
-      h: 158,
-      cx: 1083,
-      cy: 145,
+      x: 786,
+      y: 112,
+      w: 158,
+      h: 152,
+      cx: 865,
+      cy: 188,
       panelSide: 'left',
     },
     {
       id: 'ballast_keypad',
       label: state.lock2Open
         ? 'LOCK II · Ballast Keypad (Cleared 4792)'
-        : 'LOCK II · Ballast Override Keypad',
+        : 'LOCK II · Armored Ballast Keypad',
       kind: 'rect',
-      x: 966,
-      y: 250,
-      w: 238,
-      h: 176,
-      cx: 1085,
-      cy: 338,
-      panelSide: 'left',
+      x: 792,
+      y: 288,
+      w: 146,
+      h: 172,
+      cx: 865,
+      cy: 374,
+      panelSide: 'right',
     },
     {
-      id: 'dive_logbook',
-      label: "Chief Engineer's Dive Logbook",
+      id: 'escape_hatch',
+      label: state.lock3Open
+        ? 'Airlock Escape Door (Breached)'
+        : 'LOCK III · Armored Airlock & 3-Ring Brass Wheel',
       kind: 'rect',
-      x: 944,
-      y: 454,
-      w: 280,
-      h: 156,
-      cx: 1084,
-      cy: 532,
+      x: 952,
+      y: 146,
+      w: 202,
+      h: 464,
+      cx: 1053,
+      cy: 378,
       panelSide: 'left',
     },
   ];
@@ -163,15 +198,15 @@ export function hitTestHotspot(hotspots, x, y) {
 
 export function checkUvPortholeSweep(state, hintMonitor, audio) {
   if (!isUvBeamActive(state) || state.uvCodeDiscovered) return false;
-  const dx = state.pointer.x - 640;
-  const dy = state.pointer.y - 174;
-  if (dx * dx + dy * dy <= 156 * 156) {
+  const dx = state.pointer.x - 578;
+  const dy = state.pointer.y - 242;
+  if (dx * dx + dy * dy <= 160 * 160) {
     state.uvCodeDiscovered = true;
     hintMonitor.recordProgress(state.elapsedSec);
     audio.playPickupChime();
-    triggerPulse(state, 640, 174, '#9e6bff');
+    triggerPulse(state, 578, 242, '#a978ff');
     state.actionText =
-      'UV lamp revealed hidden phosphor glyphs on the porthole glass: ◆  ▲  ■  ● ! Match them on the Trench Chart.';
+      'Ultraviolet beam lights up phosphor glyphs on the dome glass: ◆ ▲ ■ ● — decode them on the Trench Chart!';
     return true;
   }
   return false;
@@ -188,21 +223,48 @@ export function interactWithHotspot(state, hotspotId, audio, hintMonitor) {
       state.valveTargetAngle += Math.PI * 1.25;
       state.steamVented = true;
       state.moves += 1;
-      for (let i = 0; i < 18; i++) {
+      for (let i = 0; i < 20; i++) {
         state.steamParticles.push({
-          x: 48,
-          y: 274 + (Math.random() - 0.5) * 14,
-          vx: 45 + Math.random() * 85,
-          vy: -25 + (Math.random() - 0.5) * 40,
-          r: 6 + Math.random() * 10,
+          x: 74,
+          y: 340 + (Math.random() - 0.5) * 16,
+          vx: 50 + Math.random() * 90,
+          vy: -30 + (Math.random() - 0.5) * 44,
+          r: 7 + Math.random() * 11,
           age: 0,
-          maxAge: 0.9 + Math.random() * 0.55,
+          maxAge: 0.95 + Math.random() * 0.55,
         });
       }
       audio.playSteamHiss();
-      triggerPulse(state, 41, 274, '#f3b24c');
+      triggerPulse(state, 65, 340, '#f3b24c');
       state.actionText =
-        'Cranked the steam relief valve — condensation hissed off the hull pressure gauges.';
+        'Cranked the red steam relief valve — hot vapor hissed off the brass hull gauges.';
+      break;
+    }
+
+    case 'diving_helmet': {
+      state.helmetWobble = 1.0;
+      audio.playHelmetClang();
+      triggerPulse(state, 66, 534, '#e8c476');
+      state.actionText =
+        'Heavy brass Mark-V helmet rings hollow. Stenciled inside the collar: "NEREID-4 · DEEP SALVAGE".';
+      break;
+    }
+
+    case 'specimen_jar': {
+      state.specimenPulse = 1.0;
+      audio.playPickupChime();
+      triggerPulse(state, 437, 424, '#3de8cb');
+      state.actionText =
+        'The trench jellyfish sample flares blue-violet — phosphor ink reacts to that same 365nm wavelength.';
+      break;
+    }
+
+    case 'desk_lamp': {
+      state.deskLampLit = !state.deskLampLit;
+      audio.playLampClick();
+      state.actionText = state.deskLampLit
+        ? 'Pulled the brass chain — warm tungsten light floods the workbench and Dive Logbook.'
+        : 'Clicked off the desk lamp — cold abyssal light from the observation dome takes over the cabin.';
       break;
     }
 
@@ -211,22 +273,22 @@ export function interactWithHotspot(state, hotspotId, audio, hintMonitor) {
       if (!state.grateOpened) {
         state.grateOpened = true;
         audio.playGrateSlide();
-        triggerPulse(state, 190, 576, '#e3be72');
+        triggerPulse(state, 210, 650, '#e8c476');
         state.actionText =
-          'Pried back the loose steel deck grate — a tarnished Brass Key glints beneath the pipe!';
+          'Pried back the loose bilge grate — a heavy notched Brass Key glints in the iron trench!';
       } else if (!state.keyTaken) {
         state.keyTaken = true;
-        addItemToInventory(state, 'brass_key', 190, 570);
+        addItemToInventory(state, 'brass_key', 210, 646);
         state.equippedItem = 'brass_key';
         hintMonitor.recordProgress(state.elapsedSec);
         audio.playPickupChime();
-        triggerPulse(state, 190, 570, '#e3be72');
+        triggerPulse(state, 210, 646, '#e8c476');
         state.actionText =
-          'Recovered Brass Key! Equipped automatically — try it on Lock I (Specimen Locker).';
+          'Recovered Brass Key! Equipped automatically — unlock the Brass-Padlocked Gear Locker (Lock I).';
         inventoryChanged = true;
       } else {
         audio.playPaperRustle();
-        state.actionText = 'Only damp bilge iron beneath the grate now.';
+        state.actionText = 'Only dark bilge water and iron ribs beneath the grate now.';
       }
       break;
     }
@@ -240,25 +302,25 @@ export function interactWithHotspot(state, hotspotId, audio, hintMonitor) {
         state.moves += 1;
         if (!state.uvTorchTaken) {
           state.uvTorchTaken = true;
-          addItemToInventory(state, 'uv_torch', 135, 425);
+          addItemToInventory(state, 'uv_torch', 196, 488);
         }
         if (!state.fuseTaken) {
           state.fuseTaken = true;
-          addItemToInventory(state, 'copper_fuse', 188, 425);
+          addItemToInventory(state, 'copper_fuse', 244, 488);
         }
         if (!state.cardTaken) {
           state.cardTaken = true;
-          addItemToInventory(state, 'calib_card', 240, 425);
+          addItemToInventory(state, 'calib_card', 292, 488);
         }
         state.equippedItem = 'uv_torch';
         hintMonitor.recordProgress(state.elapsedSec);
         audio.playPickupChime();
-        triggerPulse(state, 185, 435, '#9e6bff');
+        triggerPulse(state, 244, 493, '#a978ff');
         state.actionText =
-          'Collected UV Torch, 30A Copper Fuse, and Dial Card! UV Torch equipped — sweep the Bow Porthole.';
+          'Collected UV Torch, 30A Copper Fuse, and Dial Card! Sweep the UV Torch across the Observation Dome.';
         inventoryChanged = true;
       } else {
-        state.actionText = 'Specimen Locker shelves are cleared. Check your inventory tools.';
+        state.actionText = 'Gear Locker shelves are empty apart from the glowing benthic jar.';
       }
       break;
     }
@@ -269,16 +331,16 @@ export function interactWithHotspot(state, hotspotId, audio, hintMonitor) {
       panelChanged = true;
       audio.playPaperRustle();
       state.actionText =
-        'Inspecting Hadal Trench Depth Chart — each survey station pairs a symbol with a ballast digit.';
+        'Inspecting Hadal Trench Depth Chart — each survey marker translates into a ballast keypad digit.';
       break;
     }
 
     case 'gauge_cluster': {
       audio.playDialRatchet(1);
-      triggerPulse(state, 180, 277, state.lock2Open ? '#33e3c6' : '#f39a36');
+      triggerPulse(state, 250, 320, state.lock2Open ? '#3de8cb' : '#f6a13a');
       state.actionText = state.lock2Open
-        ? 'Hull Gauges: Azimuth ◎ locked at 3 · Ballast Pressure ● equalized at 5.0 BAR.'
-        : 'Hull Gauges: Azimuth ◎ locked at 3 · Ballast Pressure ● critical at 11.0 BAR (clear Lock II to vent).';
+        ? 'Hull Gauges: Outer Azimuth ◎ = 3 · Inner Ballast ● equalized at 5.0 BAR.'
+        : 'Hull Gauges: Outer Azimuth ◎ = 3 · Inner Ballast ● critical at 11.0 BAR (clear Lock II to equalize).';
       break;
     }
 
@@ -287,24 +349,24 @@ export function interactWithHotspot(state, hotspotId, audio, hintMonitor) {
         state.uvCodeDiscovered = true;
         hintMonitor.recordProgress(state.elapsedSec);
         audio.playPickupChime();
-        triggerPulse(state, 640, 174, '#9e6bff');
+        triggerPulse(state, 578, 256, '#a978ff');
         state.actionText =
-          'UV beam illuminates phosphor ink on the glass: ◆  ▲  ■  ● — cross-reference with the Trench Chart for Lock II!';
+          'UV beam illuminates hidden phosphor glyphs on the dome glass: ◆ ▲ ■ ● — match them on the Trench Chart!';
       } else {
         audio.playPaperRustle();
         state.actionText =
-          'Pressure glass creaks at -3,480m. Faint etched scratches circle the bezel — barely unreadable in amber light.';
+          'Thick curved dome glass creaks at -3,480m. Faint etched scratches circle the glass — invisible in warm light.';
       }
       break;
     }
 
     case 'dive_logbook': {
       state.activePanel = state.activePanel === 'logbook' ? null : 'logbook';
-      state.panelSide = 'left';
+      state.panelSide = 'right';
       panelChanged = true;
       audio.playPaperRustle();
       state.actionText =
-        "Opened Chief Engineer's Dive Logbook — emergency override procedures recorded inside.";
+        "Opened Chief Engineer's Dive Logbook — emergency lock override instructions inside.";
       break;
     }
 
@@ -339,7 +401,7 @@ export function interactWithHotspot(state, hotspotId, audio, hintMonitor) {
       panelChanged = true;
       audio.playDialRatchet(0);
       state.actionText =
-        'Inspecting Lock III — align Outer, Middle, and Inner brass rings using cabin instruments, then engage release.';
+        'Inspecting Lock III — drag or step the 3 concentric brass rings to match Azimuth, Sonar, and Ballast BAR.';
       break;
     }
 

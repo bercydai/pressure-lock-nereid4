@@ -45,11 +45,14 @@ export function createInitialState() {
     fuseTaken: false,
     cardTaken: false,
 
-    // Environmental physical valve & steam feedback
+    // Environmental physical valve, desk lamp, helmet & steam feedback
     valveAngle: 0,
     valveTargetAngle: 0,
     steamVented: false,
     steamParticles: [],
+    deskLampLit: true,
+    helmetWobble: 0,
+    specimenPulse: 0,
 
     // Stage 1 -> Lock 2 (UV Plain-Sight Phosphor Clue + Ballast Keypad)
     uvCodeDiscovered: false,
@@ -80,11 +83,11 @@ export function createInitialState() {
     panelSide: 'right',
 
     // Interactive cursor, keyboard focus, & feedback
-    pointer: { x: 640, y: 320, inside: false },
+    pointer: { x: 576, y: 360, inside: false },
     hoveredHotspotId: null,
     focusedHotspotIndex: -1,
     actionText:
-      'Hull sealed at -3,480m. Read the Dive Logbook on the desk and search near the deck pipes to begin.',
+      'Hull sealed at -3,480m. Read the Dive Logbook on the desk or pry the loose bilge grate.',
     flyingPickups: [],
     pulseEffects: [],
     ambientTime: 0,
@@ -109,8 +112,8 @@ export function addItemToInventory(state, itemId, originX, originY) {
     itemId,
     startX: originX,
     startY: originY,
-    targetX: 184 + slotIndex * 142,
-    targetY: 632,
+    targetX: 465 + slotIndex * 126,
+    targetY: 748,
     progress: 0,
   });
   return true;
