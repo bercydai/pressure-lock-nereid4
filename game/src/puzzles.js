@@ -1,8 +1,6 @@
-// Chained 3-lock puzzle definitions and verification for Pressure Lock: Nereid-4.
-// Lock I (Brass Key) -> Lock II (UV Phosphor Order + Depth Chart -> 4-Digit Keypad)
-// -> Lock III (Hull Azimuth Gauge + Powered Sonar + Equalized Ballast Bar -> 3-Ring Hatch Dial).
+// Chained 3-lock puzzle verification, item combination, and hull seepage tension.
 
-import { consumeItemFromInventory, hasItem, triggerPulse } from './state.js';
+import { addItemToInventory, consumeItemFromInventory, hasItem, triggerPulse, triggerSparks } from './state.js';
 
 export const CHART_STATIONS = [
   { symbol: '▲', station: 'Nereid Spur', depth: '3,480m', digit: '7' },
@@ -13,62 +11,53 @@ export const CHART_STATIONS = [
 
 export const UV_PHOSPHOR_SEQUENCE = ['◆', '▲', '■', '●'];
 export const BALLAST_KEYPAD_CODE = '4792';
-
-export const HATCH_DIAL_SOLUTION = {
-  outer: 3,  // Static Hull Azimuth Gauge I
-  middle: 8, // Powered Sonar Oscilloscope Beacon (requires 30A Copper Fuse)
-  inner: 5,  // Equalized Ballast Gauge II (drops from 11.0 to 5.0 BAR after Lock II)
-};
+export const HATCH_DIAL_SOLUTION = { outer: 3, middle: 8, inner: 5 };
 
 export function getUnlockedCount(state) {
   return Number(state.lock1Open) + Number(state.lock2Open) + Number(state.lock3Open);
 }
 
-export function tryUnlockSpecimenLocker(state, audio, hintMonitor) {
-  if (state.lock1Open) {
-    return { ok: true, message: 'Specimen Locker is already unlatched.' };
-  }
-  if (state.equippedItem !== 'brass_key' || !hasItem(state, 'brass_key')) {
-    hintMonitor.recordFailure();
-    audio.playLockedRattle();
-    return {
-      ok: false,
-      message: 'Lock I is sealed by a heavy brass padlock. Equip the Brass Key to unlock it.',
-    };
-  }
-  consumeItemFromInventory(state, 'brass_key');
-  state.lock1Open = true;
+export function tryCombineInventoryItems(state, idA, idB, audio, hintMonitor) {
+  const pair = [idA, idB].sort().join('+');
+  if (pair !== 'battery_cell+uv_torch_dead') return false;
+  if (!hasItem(state, 'battery_cell') || !hasItem(state, 'uv_torch_dead')) return false;
+  consumeItemFromInventory(state, 'battery_cell');
+  consumeItemFromInventory(state, 'uv_torch_dead');
+  addItemToInventory(state, 'uv_torch', 540, 740);
+  state.uvPowered = true;
+  state.equippedItem = 'uv_torch';
   state.moves += 1;
   hintMonitor.recordProgress(state.elapsedSec);
-  audio.playBrassUnlock();
-  triggerPulse(state, 244, 493, '#3de8cb');
-  return {
-    ok: true,
-    message: 'Lock I disengaged! Gear Locker swung open — inspect inside for emergency tools.',
-  };
+  audio.playFuseSnap();
+  audio.playPickupChime();
+  triggerPulse(state, 578, 242, '#a978ff');
+  state.actionText = 'Combined 9V Cell + Dead UV housing → Powered 365nm UV Torch! Sweep it across the Observation Dome.';
+  return true;
+}
+
+export function tryUnlockSpecimenLocker(state, audio, hintMonitor) {
+  if (state.lock1Open) return { ok: true, message: 'Gear Locker is already unlatched.' };
+  if (state.equippedItem !== 'brass_key' || !hasItem(state, 'brass_key')) {
+    hintMonitor.recordFailure(); audio.playLockedRattle(); triggerSparks(state, 286, 510, 7);
+    return { ok: false, message: 'Lock I is sealed by a heavy brass padlock. Equip the Brass Key to unlock it.' };
+  }
+  consumeItemFromInventory(state, 'brass_key');
+  state.lock1Open = true; state.moves += 1;
+  hintMonitor.recordProgress(state.elapsedSec);
+  audio.playBrassUnlock(); triggerPulse(state, 244, 493, '#3de8cb');
+  return { ok: true, message: 'Lock I disengaged! Gear Locker swung open — inspect inside for emergency tools.' };
 }
 
 export function pressKeypadDigit(state, key, audio, hintMonitor) {
   if (state.lock2Open) return { changed: false, unlocked: false };
-
   if (key === 'C' || key === 'Backspace') {
-    if (key === 'Backspace') {
-      state.keypadInput = state.keypadInput.slice(0, -1);
-    } else {
-      state.keypadInput = '';
-    }
-    state.keypadStatus = 'SEALED';
-    audio.playKeypadClick(420);
+    state.keypadInput = key === 'Backspace' ? state.keypadInput.slice(0, -1) : '';
+    state.keypadStatus = 'SEALED'; audio.playKeypadClick(420);
     return { changed: true, unlocked: false };
   }
-
-  if (key === 'OK' || key === 'Enter') {
-    return submitKeypadCode(state, audio, hintMonitor);
-  }
-
+  if (key === 'OK' || key === 'Enter') return submitKeypadCode(state, audio, hintMonitor);
   if (/^[0-9]$/.test(key) && state.keypadInput.length < 4) {
-    state.keypadInput += key;
-    state.keypadStatus = 'SEALED';
+    state.keypadInput += key; state.keypadStatus = 'SEALED';
     audio.playKeypadClick(520 + Number(key) * 28);
     return { changed: true, unlocked: false };
   }
@@ -78,51 +67,37 @@ export function pressKeypadDigit(state, key, audio, hintMonitor) {
 export function submitKeypadCode(state, audio, hintMonitor) {
   if (state.lock2Open) return { changed: false, unlocked: false };
   state.moves += 1;
-
   if (state.keypadInput === BALLAST_KEYPAD_CODE) {
-    state.lock2Open = true;
-    state.keypadStatus = 'OPEN';
-    state.ballastTargetBar = 5.0;
-    state.ballastSurgeTimer = 2.6;
+    state.lock2Open = true; state.keypadStatus = 'OPEN';
+    state.ballastTargetBar = 5.0; state.ballastSurgeTimer = 2.6;
     hintMonitor.recordProgress(state.elapsedSec);
     audio.playHydraulicEqualize();
-    triggerPulse(state, 865, 374, '#3de8cb');
-    triggerPulse(state, 304, 314, '#3de8cb');
-    state.actionText =
-      'Lock II cleared (4792)! Ballast tanks vented — Hull Gauge II equalized to 5.0 BAR.';
+    triggerPulse(state, 857, 374, '#3de8cb'); triggerPulse(state, 304, 314, '#3de8cb');
+    state.actionText = 'Lock II cleared (4792)! Ballast tanks vented — Hull Gauge II equalized to 5.0 BAR.';
     return { changed: true, unlocked: true };
   }
-
-  state.keypadStatus = 'ERROR';
-  state.keypadShakeUntil = state.ambientTime + 0.38;
-  state.keypadInput = '';
-  hintMonitor.recordFailure();
-  audio.playKeypadError();
-  state.actionText =
-    'Ballast keypad rejected code. Match the 4 UV phosphor glyphs on the porthole to the Trench Chart.';
+  state.keypadStatus = 'ERROR'; state.keypadShakeUntil = state.ambientTime + 0.38; state.keypadInput = '';
+  if (state.bilgeDrained) {
+    state.seepageCount += 1;
+    state.waterTargetLevel = Math.min(0.45, state.waterTargetLevel + 0.16);
+  }
+  hintMonitor.recordFailure(); audio.playKeypadError(); triggerSparks(state, 857, 374, 8);
+  state.actionText = 'Ballast keypad rejected code — hull seam shuddered and seawater seeped across the deck! Match UV glyphs to the Chart.';
   return { changed: true, unlocked: false };
 }
 
 export function tryInstallSonarFuse(state, audio, hintMonitor) {
-  if (state.fuseInstalled) {
-    return { ok: true, newlyInstalled: false };
-  }
+  if (state.fuseInstalled) return { ok: true, newlyInstalled: false };
   if (state.equippedItem === 'copper_fuse' && hasItem(state, 'copper_fuse')) {
     consumeItemFromInventory(state, 'copper_fuse');
-    state.fuseInstalled = true;
-    state.sonarBootProgress = 0.05;
-    state.moves += 1;
+    state.fuseInstalled = true; state.sonarBootProgress = 0.05; state.moves += 1;
     hintMonitor.recordProgress(state.elapsedSec);
-    audio.playFuseSnap();
-    audio.playSonarPing();
-    triggerPulse(state, 865, 188, '#3de8cb');
-    state.actionText =
-      '30A Copper Fuse seated! Sonar CRT powered up — hydrophone beacon locked on SECTOR 8.';
+    audio.playFuseSnap(); audio.playSonarPing(); triggerPulse(state, 857, 188, '#3de8cb');
+    state.actionText = '30A Copper Fuse seated! Sonar CRT powered up — hydrophone beacon locked on SECTOR 8.';
     return { ok: true, newlyInstalled: true };
   }
-  audio.playLockedRattle();
-  state.actionText =
-    'Sonar Oscilloscope is dead — its 30A brass fuse bay is empty. Find a Copper Fuse.';
+  audio.playLockedRattle(); triggerSparks(state, 857, 238, 7);
+  state.actionText = 'Sonar Oscilloscope is dead — its 30A brass fuse bay is empty. Find a Copper Fuse.';
   return { ok: false, newlyInstalled: false };
 }
 
@@ -136,43 +111,27 @@ export function stepDialRing(state, ringIndex, delta, audio) {
 }
 
 export function tryReleaseEscapeHatch(state, audio, hintMonitor) {
-  if (state.lock3Open) {
-    return { ok: true, message: 'Escape Hatch is already open!' };
-  }
+  if (state.lock3Open) return { ok: true, message: 'Escape Hatch is already open!' };
   state.moves += 1;
-
   if (!state.lock1Open || !state.lock2Open) {
-    hintMonitor.recordFailure();
-    audio.playLockedRattle();
-    const missing = [];
-    if (!state.lock1Open) missing.push('Lock I (Locker)');
-    if (!state.lock2Open) missing.push('Lock II (Ballast Keypad)');
+    hintMonitor.recordFailure(); audio.playLockedRattle(); triggerSparks(state, 966, 350, 9);
+    const missing = [!state.lock1Open && 'Lock I (Locker)', !state.lock2Open && 'Lock II (Keypad)'].filter(Boolean);
     const msg = `Hydraulic locking dogs still jammed by ${missing.join(' and ')}. Clear earlier locks first.`;
-    state.actionText = msg;
-    return { ok: false, message: msg };
+    state.actionText = msg; return { ok: false, message: msg };
   }
-
   const [outer, middle, inner] = state.dialRings;
-  const matches =
-    outer === HATCH_DIAL_SOLUTION.outer &&
-    middle === HATCH_DIAL_SOLUTION.middle &&
-    inner === HATCH_DIAL_SOLUTION.inner;
-
-  if (!matches) {
-    hintMonitor.recordFailure();
-    audio.playKeypadError();
-    const msg = `Dial alignment ${outer}–${middle}–${inner} failed to seat the pins. Check Hull Gauge I, Powered Sonar, and Equalized Ballast BAR.`;
-    state.actionText = msg;
-    return { ok: false, message: msg };
+  const ok = outer === HATCH_DIAL_SOLUTION.outer && middle === HATCH_DIAL_SOLUTION.middle && inner === HATCH_DIAL_SOLUTION.inner;
+  if (!ok) {
+    hintMonitor.recordFailure(); audio.playKeypadError(); triggerSparks(state, 1053, 378, 9);
+    if (state.bilgeDrained) { state.seepageCount += 1; state.waterTargetLevel = Math.min(0.45, state.waterTargetLevel + 0.14); }
+    const msg = `Dial ${outer}–${middle}–${inner} failed to seat — seawater seeped in! Check Azimuth (3), Sonar (8), and Ballast BAR (5).`;
+    state.actionText = msg; return { ok: false, message: msg };
   }
-
-  state.lock3Open = true;
-  state.escaped = true;
-  state.activePanel = null;
+  state.lock3Open = true; state.escaped = true; state.activePanel = null;
   hintMonitor.recordProgress(state.elapsedSec);
-  audio.playHatchBreach();
-  triggerPulse(state, 1053, 378, '#3de8cb');
-  state.actionText =
-    'LOCK III DISENGAGED (3–8–5)! Armored airlock breached — ascent ladder into surface light!';
+  audio.playHatchBreach(); triggerPulse(state, 1053, 378, '#3de8cb');
+  state.actionText = state.specimenTaken
+    ? 'LOCK III DISENGAGED (3–8–5) WITH SPECIMEN SECURED! True Salvage Ending — ascending into sunlit water!'
+    : 'LOCK III DISENGAGED (3–8–5)! Armored airlock breached — ascent ladder into surface light!';
   return { ok: true, message: state.actionText };
 }
