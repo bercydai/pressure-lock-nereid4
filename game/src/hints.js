@@ -8,7 +8,7 @@ export const STALL_FAILED_ATTEMPTS = 3;
 export function createStallHintMonitor() {
   return {
     lastProgressSec: 0, failedAttemptsSinceProgress: 0, isStalled: false, activeToastText: null, toastHideAtSec: 0,
-    recordProgress(nowSec) { this.lastProgressSec = nowSec; this.failedAttemptsSinceProgress = 0; this.isStalled = false; },
+    recordProgress(nowSec) { this.lastProgressSec = nowSec; this.failedAttemptsSinceProgress = 0; this.isStalled = false; this.activeToastText = null; },
     recordFailure() { this.failedAttemptsSinceProgress += 1; },
     secondsRemaining(nowSec) { return Math.max(0, Math.ceil(STALL_IDLE_SECONDS - (nowSec - this.lastProgressSec))); },
     evaluate(state, nowSec) {
